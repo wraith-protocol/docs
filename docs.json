@@ -8,7 +8,9 @@
   },
   "favicon": "/assets/images/logo-black.png",
   "redirects": [
-    { "source": "/README", "destination": "/introduction" }
+    { "source": "/README", "destination": "/introduction" },
+    { "source": "/security", "destination": "/reference/security-disclosure" },
+    { "source": "/security/bug-bounty", "destination": "/reference/security-disclosure" }
   ],
   "colors": {
     "primary": "#c6c6c7",
