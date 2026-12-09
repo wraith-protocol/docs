@@ -40,7 +40,9 @@
     "test:preview": "playwright test --config scripts/preview/tests/playwright.config.ts",
     "mint:validate": "mint validate",
     "mint:broken-links": "npx --yes mintlify@4.2.1082 broken-links --check-anchors --check-redirects",
-    "test": "npm run check:snippets && npm run check:integration-guides && npm run check:nav-coverage && npm run check:contract-registry && npm run check:compatibility-matrix && npm run check:broken-links:internal && npm run test:broken-links && npm run test:redirects-and-anchors && npm run test:compatibility-matrix"
+    "test": "npm run check:snippets && npm run check:integration-guides && npm run check:nav-coverage && npm run check:contract-registry && npm run check:compatibility-matrix && npm run check:broken-links:internal && npm run test:broken-links && npm run test:redirects-and-anchors && npm run test:compatibility-matrix",
+    "check:solana-snippets": "node scripts/check-solana-snippets.mjs",
+    "test:solana-snippets": "node --test scripts/check-solana-snippets.test.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^1.99.0",
