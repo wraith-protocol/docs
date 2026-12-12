@@ -54,6 +54,14 @@ export async function collectAllBypasses(files: string[]): Promise<InventoryBypa
           rawFence: line,
         });
       }
+      // Check for per-line no-check annotation (e.g. `cmd # no-check`)
+      if (/#\s*no-check\b/.test(line)) {
+        bypasses.push({
+          file: relFile,
+          line: i + 1,
+          rawFence: line.trim(),
+        });
+      }
     }
   }
 
