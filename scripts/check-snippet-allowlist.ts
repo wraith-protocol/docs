@@ -44,14 +44,34 @@ export async function collectAllBypasses(files: string[]): Promise<InventoryBypa
     const lines = content.split(/\r?\n/);
     const relFile = path.relative(repoRoot, file).replace(/\\/g, "/");
 
+    let insideFence = false;
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+
       // Check for code fence with no-check marker
-      if (line.startsWith("```") && /\bno-check\b/.test(line)) {
+      if (line.startsWith("```")) {
+        insideFence = !insideFence;
+        if (/\bno-check\b/.test(line)) {
+          bypasses.push({
+            file: relFile,
+            line: i + 1,
+            rawFence: line,
+            kind: "fence",
+          });
+        }
+        continue;
+      }
+
+      // A per-line marker inside a fence skips one command. It needs the same
+      // owned, non-expired allowlist entry as a fence marker, so a contributor
+      // cannot silence a line without recording who owns it and why.
+      if (insideFence && /(?:^|\s)#\s*no-check\b/.test(line)) {
         bypasses.push({
           file: relFile,
           line: i + 1,
           rawFence: line,
+          kind: "line",
         });
       }
     }

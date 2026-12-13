@@ -21,6 +21,8 @@ export interface InventoryBypass {
   file: string;
   line: number;
   rawFence: string;
+  /** `fence` for a ``` fence marked in its info string, `line` for a single command line. */
+  kind?: "fence" | "line";
 }
 
 export interface ValidationFailure {
@@ -135,7 +137,7 @@ export function validateSnippetAllowlist(
     if (!allowlistKeys.has(key)) {
       failures.push({
         type: "missing",
-        message: `${bypass.file}:${bypass.line}: code fence has bypass marker ('${bypass.rawFence.trim()}') but is not in the allowlist`,
+        message: `${bypass.file}:${bypass.line}: ${bypass.kind === "line" ? "line" : "code fence"} has bypass marker ('${bypass.rawFence.trim()}') but is not in the allowlist`,
         entry: bypass,
       });
     }

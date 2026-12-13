@@ -321,8 +321,11 @@ function validateFence(fence) {
     // Strip trailing comments and whitespace.
     const noComment = raw.replace(/\s+#(?!\s*no-check).*$/, "").trim();
 
-    // Per-line no-check annotation.
-    if (/\bno-check\b/.test(raw)) continue;
+    // Per-line no-check annotation. Only the trailing-comment form counts, so
+    // prose that merely mentions "no-check" cannot silence a command. Ownership,
+    // reason and expiry for every marker are enforced by
+    // scripts/check-snippet-allowlist.ts.
+    if (/(?:^|\s)#\s*no-check\b/.test(raw)) continue;
 
     // Skip blank lines.
     if (!noComment) continue;
