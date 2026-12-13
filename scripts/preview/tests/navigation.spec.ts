@@ -36,7 +36,14 @@ test.describe("docs preview navigation and render", () => {
   for (const family of manifest.generatedFamilies) {
     test(`[generated:${family.family}] ${family.route} renders its generated family`, async ({ page }) => {
       const route = manifest.routes[family.route];
-      test.skip(!route, `Generated family route ${family.route} is not in docs.json navigation.`);
+      // A generated family whose route is missing from docs.json is a broken
+      // reference page, not a case to skip: fail here, naming the family and
+      // the route it expected, before anything is rendered.
+      expect(
+        route,
+        `Generated family "${family.family}" expects route "${family.route}" from docs.json, but the preview manifest has no such route.`,
+      ).toBeDefined();
+      if (!route) return;
       annotateRoute(family.route, route.group, route.tab, test.info());
       const observation = observe(page);
       await openPreview(page, family.route);
@@ -60,6 +67,36 @@ test.describe("docs preview navigation and render", () => {
       });
     });
   }
+});
+
+test.describe("generated route manifest inventory", () => {
+  test("every generated family resolves to a manifest route exactly once", () => {
+    const missing = manifest.generatedFamilies
+      .filter((family) => !manifest.routes[family.route])
+      .map((family) => `${family.family} -> ${family.route}`);
+
+    expect(
+      missing,
+      "Every generated family must resolve to a route in docs.json navigation; a missing route fails the preview job instead of being skipped.",
+    ).toEqual([]);
+
+    const familiesByRoute = new Map<string, string[]>();
+    for (const family of manifest.generatedFamilies) {
+      familiesByRoute.set(family.route, [
+        ...(familiesByRoute.get(family.route) ?? []),
+        family.family,
+      ]);
+    }
+
+    const duplicates = [...familiesByRoute.entries()]
+      .filter(([, families]) => families.length > 1)
+      .map(([route, families]) => `${route} <- ${families.join(", ")}`);
+
+    expect(
+      duplicates,
+      "Two generated families must not claim the same route; a duplicate would hide one family's page.",
+    ).toEqual([]);
+  });
 });
 
 test.describe("built preview link integrity", () => {
