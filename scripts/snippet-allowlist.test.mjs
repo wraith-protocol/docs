@@ -155,3 +155,46 @@ test("fails on invalid category or missing fields", () => {
   assert.ok(failures.some((f) => f.message.includes("missing or empty 'owner'")));
   assert.ok(failures.some((f) => f.message.includes("invalid 'expires' date format")));
 });
+
+test("fails when a per-line marker has no allowlist entry", () => {
+  const actual = [
+    {
+      file: "guides/example.mdx",
+      line: 88,
+      rawFence: "curl https://api.example.test # no-check",
+      kind: "line",
+    },
+  ];
+
+  const failures = validateSnippetAllowlist([], actual, "2026-12-14");
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].type, "missing");
+  assert.match(failures[0].message, /guides\/example\.mdx:88/);
+  assert.match(failures[0].message, /line has bypass marker/);
+});
+
+test("fails when a per-line allowlist entry has expired", () => {
+  const allowlist = [
+    {
+      file: "guides/example.mdx",
+      line: 88,
+      category: "pseudocode",
+      reason: "Illustrative command with placeholders",
+      owner: "@truthixify",
+      expires: "2026-12-13",
+    },
+  ];
+  const actual = [
+    {
+      file: "guides/example.mdx",
+      line: 88,
+      rawFence: "curl https://api.example.test # no-check",
+      kind: "line",
+    },
+  ];
+
+  const failures = validateSnippetAllowlist(allowlist, actual, "2026-12-14");
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].type, "expired");
+  assert.match(failures[0].message, /guides\/example\.mdx:88/);
+});
