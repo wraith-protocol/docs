@@ -72,6 +72,12 @@ jobs:
       - name: Test snippet bypass allowlist
         run: pnpm run test:snippet-allowlist
 
+      - name: Check operator configuration snippets
+        run: pnpm run check:ops-config
+
+      - name: Test operator configuration checker
+        run: pnpm run test:ops-config
+
       - name: Check snippets
         run: pnpm run check:snippets
 
