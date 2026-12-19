@@ -5,6 +5,8 @@ description: "Add Wraith to your Nuxt 3 app with auto-imported composables and S
 
 Use the official Nuxt module to add Wraith to your Nuxt 3 application. The module auto-imports composables, handles SSR safety, and lets you use Wraith with native Nuxt patterns.
 
+Requires Nuxt 3.11.2 or later (which pulls in Vue 3.4.21 or later). The examples in this guide are type-checked against Nuxt 3.11.2, Vue 3.4.21, and the published SDK in CI, so a renamed SDK export or a broken composable import fails the docs build instead of shipping.
+
 ## Install the module
 
 ```bash
@@ -39,26 +41,32 @@ Returns a shared `Wraith` client configured with the API key from `nuxt.config.t
 ```ts
 import { Chain } from "@wraith-protocol/sdk";
 
-const wraith = useWraith();
+export async function createAlice(walletAddress: string, signature: string) {
+  const wraith = useWraith();
 
-const agent = await wraith.createAgent({
-  name: "alice",
-  chain: Chain.Horizen,
-  wallet: walletAddress,
-  signature: signature,
-});
+  return wraith.createAgent({
+    name: "alice",
+    chain: Chain.Horizen,
+    wallet: walletAddress,
+    signature: signature,
+  });
+}
 ```
+
+Pass the wallet address and signature from your wallet connection. The SDK signs the agent creation request with them.
 
 ### `useWraithAgent()`
 
-Returns the currently active agent, or `null` if no agent has been created yet.
+Returns a ref holding the currently active agent, or `null` inside the ref if no agent has been created yet.
 
 ```ts
-const agent = useWraithAgent();
+export async function sendWithActiveAgent() {
+  const agent = useWraithAgent();
 
-if (agent) {
-  const res = await agent.chat("send 0.1 ETH to bob.wraith");
-  console.log(res.response);
+  if (agent.value) {
+    const res = await agent.value.chat("send 0.1 ETH to bob.wraith");
+    console.log(res.response);
+  }
 }
 ```
 
@@ -85,11 +93,11 @@ If you import chain-specific crypto modules (`@wraith-protocol/sdk/chains/evm`, 
 Use dynamic imports guarded by `import.meta.client`:
 
 ```ts
-let generateStealthMetaAddress: typeof import("@wraith-protocol/sdk/chains/evm").generateStealthMetaAddress;
+export async function loadGenerateStealthAddress() {
+  if (!import.meta.client) return null;
 
-if (import.meta.client) {
   const evm = await import("@wraith-protocol/sdk/chains/evm");
-  generateStealthMetaAddress = evm.generateStealthMetaAddress;
+  return evm.generateStealthAddress;
 }
 ```
 
@@ -127,7 +135,7 @@ Set `ssr: true` to initialize the Wraith client on the server too. The composabl
 
 This composable handles agent creation, sending stealth payments, and scanning for incoming payments:
 
-```ts no-check
+```ts
 import { Chain } from "@wraith-protocol/sdk";
 
 export function useWraithPayment() {
@@ -139,7 +147,7 @@ export function useWraithPayment() {
   const error = ref("");
   const lastResponse = ref("");
 
-  const ensureAgent = async () => {
+  const ensureAgent = async (walletAddress: string, signature: string) => {
     if (agentState.value) return;
 
     const newAgent = await wraith.createAgent({
@@ -206,7 +214,11 @@ const recipient = ref("bob.wraith");
 const amount = ref("0.1");
 const asset = ref("ETH");
 
-onMounted(() => ensureAgent());
+// Replace with the values from your wallet connection.
+const walletAddress = "0xYourWalletAddress";
+const signature = "0xYourSignature";
+
+onMounted(() => ensureAgent(walletAddress, signature));
 </script>
 
 <template>
@@ -272,7 +284,7 @@ Types ship with the module. Add them to your `tsconfig.json`:
 }
 ```
 
-All composable return types are inferred from `@wraith-protocol/sdk`. `useWraith()` returns `Wraith`, `useWraithAgent()` returns `WraithAgent | null`, and `useWraithBalance()` returns a typed reactive balance object.
+All composable return types are inferred from `@wraith-protocol/sdk`. `useWraith()` returns `Wraith`, `useWraithAgent()` returns a `Ref<WraithAgent | null>` from Vue, and `useWraithBalance()` returns `{ balance: Ref<Balance>, refresh: () => Promise<void> }` where `Balance` is the SDK type with `native: string` and `tokens: Record<string, string>`.
 
 ## Next steps
 

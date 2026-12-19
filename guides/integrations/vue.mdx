@@ -13,9 +13,11 @@ The flow is the same everywhere: connect a `WraithAgent`, call `scanPayments()` 
 npm install @wraith-protocol/sdk
 ```
 
+Requires Vue 3.4.21 or later. The examples in this guide are type-checked against Vue 3.4.21 and the published SDK in CI, so a renamed SDK export or a broken Vue import fails the docs build instead of shipping.
+
 ## 1. Create the receiver
 
-Put the framework-agnostic logic in a plain module so it is easy to unit test. `scan()` aborts any request that is still in flight before starting a new one, and `stop()` clears the interval and aborts the active request.
+Put the framework-agnostic logic in a plain module so it is easy to unit test. Save it as `wraith.ts`. `scan()` aborts any request that is still in flight before starting a new one, and `stop()` clears the interval and aborts the active request.
 
 ```ts
 import { Wraith, type Payment, type WraithAgent } from "@wraith-protocol/sdk";
@@ -85,9 +87,9 @@ export class PaymentReceiver {
 
 ## 2. Wrap it in a composable
 
-`onMounted` runs only in the browser, so the receiver is never started during SSR. `onUnmounted` stops it, which aborts any in-flight scan and clears the polling interval.
+`onMounted` runs only in the browser, so the receiver is never started during SSR. `onUnmounted` stops it, which aborts any in-flight scan and clears the polling interval. Save this composable as `usePaymentReceiver.ts`.
 
-```ts no-check
+```ts
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { createWraithClient, PaymentReceiver } from "./wraith";
 import type { Payment } from "@wraith-protocol/sdk";
@@ -136,6 +138,8 @@ export function usePaymentReceiver(apiKey: string, agentId: string) {
 
 ## 3. Use it in a component
 
+Save this single-file component as `PaymentList.vue`.
+
 ```vue
 <script setup lang="ts">
 import { computed } from "vue";
@@ -172,13 +176,16 @@ const total = computed(() => payments.value.length);
 
 Vue 3 and Nuxt render components on the server. Two rules keep the composable safe:
 
-- **Never touch the client during setup.** Instantiate the `Wraith` client inside `onMounted`, which Vue does not call on the server. If you also create a top-level client for other features, guard it with Nuxt's `import.meta.client` (or `import.meta.env.SSR` in plain Vite).
+- **Never touch the client during setup.** Instantiate the `Wraith` client inside `onMounted`, which Vue does not call on the server. If you also create a top-level client for other features, guard it with `import.meta.env.SSR` in plain Vite. In Nuxt, guard with `import.meta.client` and read the key with `useRuntimeConfig()` instead (see the Nuxt guide).
 - **Start from a deterministic initial state.** `payments` starts as an empty ref, so server markup and the first client render match and Vue does not warn about a hydration mismatch.
 
-```ts no-check
-const wraith = import.meta.client
-  ? createWraithClient(useRuntimeConfig().public.wraithApiKey)
-  : null;
+```ts
+import { createWraithClient } from "./wraith";
+import type { Wraith } from "@wraith-protocol/sdk";
+
+export function createBrowserClient(apiKey: string): Wraith | null {
+  return import.meta.env.SSR ? null : createWraithClient(apiKey);
+}
 ```
 
 ## Receive a payment

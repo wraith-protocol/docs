@@ -1,11 +1,16 @@
 /**
  * check-integration-guides.ts
  *
- * Type-checks the framework integration guides (Svelte, Vue, Solid) against the
+ * Type-checks the framework integration guides (Svelte, Solid) against the
  * installed `@wraith-protocol/sdk`. The generic snippet checker
  * (scripts/check-snippets.ts) wraps every fence in `// @ts-nocheck`, so it only
  * catches syntax errors. These guides document the receive/scan flow call by
  * call, so a drifting SDK signature should fail the build, not ship.
+ *
+ * The Vue and Nuxt guides are covered by scripts/check-vue-nuxt-guides.ts,
+ * which assembles them into fixture apps and type-checks them with the
+ * real framework packages. They are excluded here because their fences
+ * import each other by the file names the guides document.
  *
  * Every `ts`/`typescript` fence in a guide is compiled unless it is marked
  * `no-check` (framework glue that imports packages the docs repo does not
@@ -29,7 +34,6 @@ const repoRoot = process.cwd();
 
 const guides = [
   "guides/integrations/svelte.mdx",
-  "guides/integrations/vue.mdx",
   "guides/integrations/solid.mdx",
 ];
 

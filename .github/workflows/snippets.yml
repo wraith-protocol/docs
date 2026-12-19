@@ -78,6 +78,12 @@ jobs:
       - name: Check integration guides
         run: pnpm run check:integration-guides
 
+      - name: Check Vue and Nuxt integration guides
+        run: pnpm run check:vue-nuxt-guides
+
+      - name: Test Vue and Nuxt guide checker (broken fence regression)
+        run: pnpm run test:vue-nuxt-guides
+
       - name: Check placeholders
         run: pnpm run check:placeholders
 

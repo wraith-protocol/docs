@@ -208,14 +208,6 @@
     "expires": "2027-11-20"
   },
   {
-    "file": "guides/integrations/nuxt.mdx",
-    "line": 130,
-    "category": "framework-example",
-    "reason": "Nuxt composable example importing uninstalled Vue/Nuxt reactivity hooks",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
     "file": "guides/integrations/solid.mdx",
     "line": 90,
     "category": "framework-example",
@@ -236,22 +228,6 @@
     "line": 182,
     "category": "framework-example",
     "reason": "Solid.js client wrapper importing uninstalled solid-js environment helpers",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/integrations/vue.mdx",
-    "line": 90,
-    "category": "framework-example",
-    "reason": "Vue 3 composable example importing uninstalled vue reactivity APIs",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/integrations/vue.mdx",
-    "line": 178,
-    "category": "framework-example",
-    "reason": "Vue 3 client initialization snippet importing uninstalled Nuxt runtime config",
     "owner": "@truthixify",
     "expires": "2027-11-20"
   },
