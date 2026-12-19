@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { readNavigation } from "./nav.mjs";
 import { renderMdx } from "./render.mjs";
 import { FIXTURE_ROUTE_PREFIX, GENERATED_REFERENCE_FAMILIES } from "./fixtures.mjs";
+import { assertPreviewManifest } from "./manifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -132,6 +133,7 @@ async function main() {
     "utf8",
   );
 
+  assertPreviewManifest(manifest);
   validateGeneratedFamilies(routes);
   validatePages(routes, { manifest, assets });
   validateInternalLinks(routes, manifest);
@@ -326,9 +328,18 @@ async function collectAssets() {
 
 function validateGeneratedFamilies(routes) {
   const failures = [];
+  const seenRoutes = new Map();
   for (const family of GENERATED_REFERENCE_FAMILIES) {
+    if (seenRoutes.has(family.route)) {
+      failures.push(
+        `${family.family}: duplicate generated route "${family.route}" (already registered by "${seenRoutes.get(family.route)}").`,
+      );
+      continue;
+    }
+    seenRoutes.set(family.route, family.family);
+
     const page = routes.get(family.route);
-    if (!page) {
+    if (!page || page.unlisted) {
       failures.push(`${family.family}: route "${family.route}" is not in docs.json navigation.`);
       continue;
     }
