@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   annotateRoute,
+  assertPreviewManifest,
   expectHealthy,
   loadManifest,
   observe,
@@ -12,8 +13,17 @@ import {
 const manifest = loadManifest();
 
 test.describe("docs preview navigation and render", () => {
+  test("manifest includes every representative and generated family route without duplicates", () => {
+    assertPreviewManifest(manifest);
+  });
+
   for (const representative of manifest.representatives) {
     test(`[${representative.group}] ${representative.route} renders with navigation`, async ({ page }) => {
+      const route = manifest.routes[representative.route];
+      expect(
+        Boolean(route && !route.unlisted),
+        `Representative route for group "${representative.group}" is missing expected path "${representative.route}" in docs.json navigation.`,
+      ).toBe(true);
       annotateRoute(representative.route, representative.group, representative.tab, test.info());
       const observation = observe(page);
       const response = await openPreview(page, representative.route);
@@ -36,8 +46,11 @@ test.describe("docs preview navigation and render", () => {
   for (const family of manifest.generatedFamilies) {
     test(`[generated:${family.family}] ${family.route} renders its generated family`, async ({ page }) => {
       const route = manifest.routes[family.route];
-      test.skip(!route, `Generated family route ${family.route} is not in docs.json navigation.`);
-      annotateRoute(family.route, route.group, route.tab, test.info());
+      expect(
+        Boolean(route && !route.unlisted),
+        `Generated family "${family.family}" is missing expected path "${family.route}" in docs.json navigation.`,
+      ).toBe(true);
+      annotateRoute(family.route, route!.group, route!.tab, test.info());
       const observation = observe(page);
       await openPreview(page, family.route);
 
