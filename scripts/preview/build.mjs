@@ -17,6 +17,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { readNavigation } from "./nav.mjs";
+import { collectManifestRouteIssues } from "./manifest.mjs";
 import { renderMdx } from "./render.mjs";
 import { FIXTURE_ROUTE_PREFIX, GENERATED_REFERENCE_FAMILIES } from "./fixtures.mjs";
 
@@ -43,7 +44,13 @@ async function main() {
       const pages = [];
       for (const route of group.pages) {
         if (routes.has(route)) {
-          throw new Error(`Duplicate navigation entry for "${route}".`);
+          const families = GENERATED_REFERENCE_FAMILIES.filter((family) => family.route === route).map(
+            (family) => family.family,
+          );
+          const suffix = families.length > 0 ? ` (generated family "${families.join('", "')}")` : "";
+          throw new Error(
+            `Duplicate navigation entry for "${route}"${suffix}. Expected path "/${route}" exactly once in docs.json navigation.`,
+          );
         }
         const page = await loadPage(route, { tab: tab.tab, group: group.group });
         routes.set(route, page);
@@ -132,7 +139,7 @@ async function main() {
     "utf8",
   );
 
-  validateGeneratedFamilies(routes);
+  validateGeneratedFamilies(routes, manifest);
   validatePages(routes, { manifest, assets });
   validateInternalLinks(routes, manifest);
 
@@ -324,14 +331,15 @@ async function collectAssets() {
   return files;
 }
 
-function validateGeneratedFamilies(routes) {
-  const failures = [];
+function validateGeneratedFamilies(routes, manifest) {
+  // A generated route must be listed in docs.json navigation exactly once.
+  // Checking only the rendered routes map is not enough: pages deleted from
+  // docs.json are still discovered on disk as unlisted pages, which must not
+  // silently satisfy a generated family.
+  const failures = [...collectManifestRouteIssues(manifest)];
   for (const family of GENERATED_REFERENCE_FAMILIES) {
     const page = routes.get(family.route);
-    if (!page) {
-      failures.push(`${family.family}: route "${family.route}" is not in docs.json navigation.`);
-      continue;
-    }
+    if (!page) continue;
     if (family.marker && !page.generated.includes(family.marker)) {
       failures.push(
         `${family.family}: "${family.route}" has no generated "${family.marker}" section. ` +
