@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.usewraith.xyz/schemas/deployment-manifest.v1.json",
+  "title": "Wraith Protocol Cross-Chain Deployment Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "provenance", "networks"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "commit", "sourcePath", "manifestSha256"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^https://github\\.com/wraith-protocol/[A-Za-z0-9_.-]+$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "sourcePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "networks": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["chain", "environment", "status", "contracts"],
+        "properties": {
+          "chain": {
+            "type": "string",
+            "enum": ["evm", "stellar", "solana", "ckb"]
+          },
+          "environment": {
+            "type": "string",
+            "enum": ["mainnet", "testnet", "devnet", "futurenet"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["live", "pending", "not-deployed"]
+          },
+          "sdkNetwork": {
+            "type": ["string", "null"]
+          },
+          "networkId": {
+            "type": ["string", "number", "null"]
+          },
+          "contracts": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ownership", "status", "address", "version", "artifactHash", "upgradeable"],
+              "properties": {
+                "ownership": {
+                  "type": "string",
+                  "enum": ["first-party", "external"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["deployed", "undeployed", "pending"]
+                },
+                "sdkKey": {
+                  "type": ["string", "null"]
+                },
+                "address": {
+                  "type": ["string", "null"]
+                },
+                "version": {
+                  "type": ["string", "null"]
+                },
+                "artifactHash": {
+                  "type": ["string", "null"],
+                  "pattern": "^(0x)?[0-9a-fA-F]{64}$"
+                },
+                "deploymentBlock": {
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                },
+                "upgradeable": {
+                  "type": "boolean"
+                },
+                "admin": {
+                  "type": ["string", "null"]
+                },
+                "upgradeTimelockSeconds": {
+                  "type": ["integer", "null"],
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

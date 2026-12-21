@@ -28,6 +28,7 @@
     "test:broken-links": "node --test scripts/check-broken-links.test.mjs",
     "test:redirects-and-anchors": "node --test scripts/check-redirects-and-anchors.test.mjs",
     "test:compatibility-matrix": "node --test scripts/check-compatibility-matrix.test.mjs",
+    "test:deployment-manifest": "node --import tsx --test scripts/check-deployment-manifest.test.mjs",
     "test:contract-registry": "node --test scripts/check-contract-registry.test.mjs",
     "test:preview-redirect": "node --test scripts/check-preview-redirect.test.mjs",
     "check:stellar-testnet": "tsx scripts/check-stellar-testnet-snippets.ts",
@@ -41,7 +42,7 @@
     "test:preview": "playwright test --config scripts/preview/tests/playwright.config.ts",
     "mint:validate": "mint validate",
     "mint:broken-links": "npx --yes mintlify@4.2.1082 broken-links --check-anchors --check-redirects",
-    "test": "npm run check:snippets && npm run check:integration-guides && npm run test:integration-guides && npm run check:nav-coverage && npm run check:contract-registry && npm run check:compatibility-matrix && npm run check:broken-links:internal && npm run test:broken-links && npm run test:redirects-and-anchors && npm run test:compatibility-matrix"
+    "test": "npm run check:snippets && npm run check:integration-guides && npm run test:integration-guides && npm run check:nav-coverage && npm run check:contract-registry && npm run check:compatibility-matrix && npm run check:broken-links:internal && npm run test:broken-links && npm run test:redirects-and-anchors && npm run test:compatibility-matrix && npm run test:deployment-manifest"
   },
   "dependencies": {
     "@solana/web3.js": "^1.99.0",

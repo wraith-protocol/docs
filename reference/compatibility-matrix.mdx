@@ -36,6 +36,8 @@ The `@stellar/stellar-sdk` and `@solana/web3.js` peer dependencies are only need
 
 ## Deployment IDs
 
+For SDK, application, indexer, and operator patterns that consume these deployment records fail-closed (validating network presence, distinguishing first-party vs external artifacts, pinning provenance, and reacting to upgrades), see the [Deployment Manifest Consumer Guide](/guides/deployment-manifest-consumer).
+
 ### EVM — Horizen Testnet
 
 | Contract | Address | Version |
@@ -138,6 +140,7 @@ For each chain section the check resolves every row's contract to its owning ent
 
 ## Related
 
+- [Deployment Manifest Consumer Guide](/guides/deployment-manifest-consumer) — fail-closed SDK, application, indexer, and operator manifest consumption
 - [SDK Overview](/sdk/overview) — entry points, `Chain` enum, dependency roles
 - [EVM Contracts](/contracts/evm) · [Stellar Contracts](/contracts/stellar) · [Solana Contracts](/contracts/solana) · [CKB Contracts](/contracts/ckb)
 - [Stellar Networks](/reference/stellar-networks) — live contract IDs per network

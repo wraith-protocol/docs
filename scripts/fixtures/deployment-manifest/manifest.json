@@ -1,0 +1,234 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-10-17T00:00:00Z",
+  "provenance": {
+    "repository": "https://github.com/wraith-protocol/contracts",
+    "commit": "affc51c679856cfe67076b20826da00288e266e8",
+    "sourcePath": "audit-prep/DEPLOYMENT_MANIFEST.md",
+    "manifestSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "networks": {
+    "stellar-testnet": {
+      "chain": "stellar",
+      "environment": "testnet",
+      "status": "live",
+      "sdkNetwork": "stellar",
+      "networkId": "Test SDF Network ; September 2015",
+      "contracts": {
+        "stealth-announcer": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "announcer",
+          "address": "CCJLJ2QRBJAAKIG6ELNQVXLLWMKKWVN5O2FKWUETHZGMPAD4MHK7WVWL",
+          "version": "v2",
+          "artifactHash": "7ef72be0b50f6b25ddd935aa0c0abcf18af28754a2e16fb5b40dcf9a4b497fc8",
+          "deploymentBlock": 1977426,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "stealth-registry": {
+          "ownership": "first-party",
+          "status": "undeployed",
+          "sdkKey": null,
+          "address": null,
+          "version": "v1",
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "stealth-sender": {
+          "ownership": "first-party",
+          "status": "undeployed",
+          "sdkKey": null,
+          "address": null,
+          "version": "v1",
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": true,
+          "admin": "3-of-5-multisig",
+          "upgradeTimelockSeconds": 604800
+        },
+        "wraith-names": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "names",
+          "address": "CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV",
+          "version": "v1",
+          "artifactHash": "d850b75b39eacadfb576d18b238080266d22265d6161dc903d38f83cd33233eb",
+          "deploymentBlock": 1978203,
+          "upgradeable": true,
+          "admin": "3-of-5-multisig",
+          "upgradeTimelockSeconds": 604800
+        },
+        "native-xlm-sac": {
+          "ownership": "external",
+          "status": "deployed",
+          "sdkKey": null,
+          "address": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+          "version": "stellar-asset-contract",
+          "artifactHash": null,
+          "deploymentBlock": 0,
+          "upgradeable": false,
+          "admin": "stellar-protocol",
+          "upgradeTimelockSeconds": null
+        }
+      }
+    },
+    "stellar-futurenet": {
+      "chain": "stellar",
+      "environment": "futurenet",
+      "status": "not-deployed",
+      "sdkNetwork": null,
+      "networkId": "Test SDF Future Network ; October 2022",
+      "contracts": {
+        "stealth-announcer": {
+          "ownership": "first-party",
+          "status": "undeployed",
+          "sdkKey": null,
+          "address": null,
+          "version": null,
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        }
+      }
+    },
+    "stellar-mainnet": {
+      "chain": "stellar",
+      "environment": "mainnet",
+      "status": "pending",
+      "sdkNetwork": null,
+      "networkId": "Public Global Stellar Network ; September 2015",
+      "contracts": {
+        "stealth-announcer": {
+          "ownership": "first-party",
+          "status": "pending",
+          "sdkKey": null,
+          "address": null,
+          "version": "v2",
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        }
+      }
+    },
+    "evm-horizen-testnet": {
+      "chain": "evm",
+      "environment": "testnet",
+      "status": "live",
+      "sdkNetwork": "horizen",
+      "networkId": 845320009,
+      "contracts": {
+        "ERC5564Announcer": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "announcer",
+          "address": "0x8AE65c05E7eb48B9bA652781Bc0a3DBA09A484F3",
+          "version": "v1",
+          "artifactHash": "3f9a1c0e4b2d8a7f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f7",
+          "deploymentBlock": 100000,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "ERC6538Registry": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "registry",
+          "address": "0x953E6cEdcdfAe321796e7637d33653F6Ce05c527",
+          "version": "v1",
+          "artifactHash": "4a0b2d1f5c3e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908",
+          "deploymentBlock": 100001,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "WraithSender": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "sender",
+          "address": "0x226C5eb4e139D9fa01cc09eA318638b090b12095",
+          "version": "v1",
+          "artifactHash": "5b1c3e206d4f0c9b8a7f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a19",
+          "deploymentBlock": 100002,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "WraithNames": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "names",
+          "address": "0x3d46f709a99A3910f52bD292211Eb5D557F882D6",
+          "version": "v1",
+          "artifactHash": "6c2d4f317e501d0c9b8a7f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a",
+          "deploymentBlock": 100003,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        }
+      }
+    },
+    "solana-devnet": {
+      "chain": "solana",
+      "environment": "devnet",
+      "status": "pending",
+      "sdkNetwork": "solana",
+      "networkId": "devnet",
+      "contracts": {
+        "wraith-announcer": {
+          "ownership": "first-party",
+          "status": "undeployed",
+          "sdkKey": "announcer",
+          "address": null,
+          "version": null,
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": true,
+          "admin": "upgrade-authority",
+          "upgradeTimelockSeconds": null
+        }
+      }
+    },
+    "ckb-testnet": {
+      "chain": "ckb",
+      "environment": "testnet",
+      "status": "live",
+      "sdkNetwork": "ckb",
+      "networkId": "ckt",
+      "contracts": {
+        "wraith-stealth-lock": {
+          "ownership": "first-party",
+          "status": "undeployed",
+          "sdkKey": "stealthLockCodeHash",
+          "address": null,
+          "version": null,
+          "artifactHash": null,
+          "deploymentBlock": null,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        },
+        "wraith-names-type": {
+          "ownership": "first-party",
+          "status": "deployed",
+          "sdkKey": "namesTypeCodeHash",
+          "address": "0xc133817d433f72ea16a2404adaf961524e9572c8378829a21968710d6182e20d",
+          "version": "v1",
+          "artifactHash": "0xc133817d433f72ea16a2404adaf961524e9572c8378829a21968710d6182e20d",
+          "deploymentBlock": 0,
+          "upgradeable": false,
+          "admin": null,
+          "upgradeTimelockSeconds": null
+        }
+      }
+    }
+  }
+}

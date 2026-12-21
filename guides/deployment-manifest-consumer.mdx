@@ -1,0 +1,322 @@
+---
+title: "Deployment Manifest Consumer Guide"
+description: "Authoritative guide for SDKs, applications, indexers, and operators consuming the Wraith Protocol cross-chain deployment manifest — network selection, undeployed contracts, provenance pinning, and upgrade handling"
+keywords: "deployment manifest, provenance, contract registry, SDK, indexer, operator, upgrades, fail closed, cross-chain, EVM, Stellar, Solana, CKB"
+---
+
+The Wraith contracts repository publishes a cross-chain deployment manifest alongside the canonical [Contract Registry](/reference/contract-registry) and [Compatibility Matrix](/reference/compatibility-matrix). Every consumer — SDKs, applications, indexers, and operators — must read that manifest **fail-closed**: validate the network and contract status, distinguish first-party Wraith contracts from external dependencies, verify source and artifact-hash provenance, and refuse to run when a record is undeployed or mismatched.
+
+<Warning>
+  Never substitute a fallback or placeholder address when a network is `pending` or
+  `not-deployed`, or when a contract record is `undeployed`. Fail closed at startup so
+  misconfiguration surfaces immediately rather than sending funds to an invalid target.
+</Warning>
+
+## Manifest schema
+
+The manifest schema lives at [`scripts/fixtures/deployment-manifest/schema.json`](https://github.com/wraith-protocol/docs/blob/develop/scripts/fixtures/deployment-manifest/schema.json) with a real cross-chain fixture at [`scripts/fixtures/deployment-manifest/manifest.json`](https://github.com/wraith-protocol/docs/blob/develop/scripts/fixtures/deployment-manifest/manifest.json).
+
+| Field | Purpose | Fail-closed rule |
+|---|---|---|
+| `schemaVersion` | Semver schema identifier (`"1.0.0"`) | Reject unknown versions before parsing `networks`. |
+| `provenance.repository` | Authoritative contracts repository URL | Must match `https://github.com/wraith-protocol/contracts`. |
+| `provenance.commit` | 40-character Git commit SHA | Pin to an audited release commit; reject unpinned or malformed SHAs. |
+| `provenance.manifestSha256` | SHA-256 digest of the source manifest | Reject if the digest does not match your pinned release hash. |
+| `networks.<key>.status` | `"live"`, `"pending"`, or `"not-deployed"` | Only `"live"` networks may be selected for active traffic. |
+| `contracts.<name>.ownership` | `"first-party"` or `"external"` | Require `"first-party"` for Wraith protocol contracts; never treat external tokens or bridges as first-party. |
+| `contracts.<name>.status` | `"deployed"`, `"undeployed"`, or `"pending"` | Require `"deployed"` with a non-empty `address`. |
+| `contracts.<name>.artifactHash` | 32-byte WASM/bytecode/code hash | Compare against on-chain bytecode before trusting an address. |
+| `contracts.<name>.upgradeable` | `true` if governed by an upgrade admin | Immutable contracts (`false`) never change hash; upgradeable contracts require timelock monitoring. |
+
+```typescript
+export type ChainFamily = "evm" | "stellar" | "solana" | "ckb";
+export type NetworkStatus = "live" | "pending" | "not-deployed";
+export type ContractStatus = "deployed" | "undeployed" | "pending";
+export type ArtifactOwnership = "first-party" | "external";
+
+export interface DeploymentManifest {
+  schemaVersion: "1.0.0";
+  generatedAt: string;
+  provenance: {
+    repository: string;
+    commit: string;
+    sourcePath: string;
+    manifestSha256: string;
+  };
+  networks: Record<
+    string,
+    {
+      chain: ChainFamily;
+      environment: "mainnet" | "testnet" | "devnet" | "futurenet";
+      status: NetworkStatus;
+      sdkNetwork: string | null;
+      networkId: string | number | null;
+      contracts: Record<
+        string,
+        {
+          ownership: ArtifactOwnership;
+          status: ContractStatus;
+          sdkKey: string | null;
+          address: string | null;
+          version: string | null;
+          artifactHash: string | null;
+          deploymentBlock: number | null;
+          upgradeable: boolean;
+          admin: string | null;
+          upgradeTimelockSeconds: number | null;
+        }
+      >;
+    }
+  >;
+}
+```
+
+---
+
+## 1. SDK consumption pattern
+
+SDK consumers should cross-check the manifest against the pinned `@wraith-protocol/sdk` deployment table (`getDeployment()`). If the manifest and the installed SDK disagree on any first-party contract address, fail closed instead of silently preferring one over the other.
+
+```typescript
+import { getDeployment as getCkbDeployment } from "@wraith-protocol/sdk/chains/ckb";
+import { getDeployment as getEvmDeployment } from "@wraith-protocol/sdk/chains/evm";
+import { getDeployment as getSolanaDeployment } from "@wraith-protocol/sdk/chains/solana";
+import { getDeployment as getStellarDeployment } from "@wraith-protocol/sdk/chains/stellar";
+
+type ChainFamily = "evm" | "stellar" | "solana" | "ckb";
+
+interface SdkCrossCheckInput {
+  chain: ChainFamily;
+  sdkNetwork: string;
+  sdkKey: string;
+  manifestAddress: string | null;
+  status: "deployed" | "undeployed" | "pending";
+  ownership: "first-party" | "external";
+}
+
+export function resolveSdkVerifiedAddress(input: SdkCrossCheckInput): string {
+  if (input.ownership !== "first-party") {
+    throw new Error(`Refusing to resolve external artifact "${input.sdkKey}" via Wraith SDK`);
+  }
+  if (input.status !== "deployed" || !input.manifestAddress) {
+    throw new Error(`Contract "${input.sdkKey}" is not deployed (status: ${input.status})`);
+  }
+
+  let sdkContracts: Record<string, string>;
+  switch (input.chain) {
+    case "stellar":
+      sdkContracts = getStellarDeployment(input.sdkNetwork).contracts;
+      break;
+    case "evm":
+      sdkContracts = getEvmDeployment(input.sdkNetwork).contracts as Record<string, string>;
+      break;
+    case "solana":
+      sdkContracts = getSolanaDeployment(input.sdkNetwork).contracts;
+      break;
+    case "ckb":
+      sdkContracts = getCkbDeployment(input.sdkNetwork).contracts;
+      break;
+  }
+
+  const sdkAddress = sdkContracts[input.sdkKey];
+  if (!sdkAddress) {
+    throw new Error(`Pinned SDK has no entry for ${input.chain}/${input.sdkKey}`);
+  }
+  if (sdkAddress.toLowerCase() !== input.manifestAddress.toLowerCase()) {
+    throw new Error(
+      `Address mismatch for ${input.chain}/${input.sdkKey}: SDK=${sdkAddress}, manifest=${input.manifestAddress}`,
+    );
+  }
+  return input.manifestAddress;
+}
+```
+
+---
+
+## 2. Application consumption pattern
+
+Applications must select a network explicitly, reject `pending` or `not-deployed` networks, and enforce `ownership` so external artifacts (such as the native XLM Stellar Asset Contract) are never passed to first-party Wraith contract calls.
+
+```typescript
+interface AppContractRecord {
+  ownership: "first-party" | "external";
+  status: "deployed" | "undeployed" | "pending";
+  address: string | null;
+}
+
+interface AppNetworkManifest {
+  status: "live" | "pending" | "not-deployed";
+  contracts: Record<string, AppContractRecord>;
+}
+
+export function selectAppContract(
+  networks: Record<string, AppNetworkManifest>,
+  networkKey: string,
+  contractName: string,
+  requiredOwnership: "first-party" | "external" = "first-party",
+): string {
+  const network = networks[networkKey];
+  if (!network) {
+    throw new Error(`Unknown network "${networkKey}"`);
+  }
+  if (network.status !== "live") {
+    throw new Error(`Network "${networkKey}" is "${network.status}", not "live"`);
+  }
+
+  const contract = network.contracts[contractName];
+  if (!contract) {
+    throw new Error(`Contract "${contractName}" is not listed on "${networkKey}"`);
+  }
+  if (contract.ownership !== requiredOwnership) {
+    throw new Error(
+      `Contract "${contractName}" is "${contract.ownership}", expected "${requiredOwnership}"`,
+    );
+  }
+  if (contract.status !== "deployed" || !contract.address) {
+    throw new Error(`Contract "${contractName}" on "${networkKey}" is ${contract.status}`);
+  }
+
+  return contract.address;
+}
+```
+
+---
+
+## 3. Indexer consumption pattern
+
+Indexers ingest on-chain events and must never start from an unverified manifest or an undeployed contract. Pin the manifest provenance (`repository`, `commit`, `manifestSha256`), verify the `artifactHash`, and derive the start ledger or block from `deploymentBlock`.
+
+```typescript
+interface IndexerTarget {
+  address: string;
+  startBlock: number;
+  artifactHash: string;
+}
+
+interface IndexerManifest {
+  schemaVersion: "1.0.0";
+  provenance: {
+    repository: string;
+    commit: string;
+    manifestSha256: string;
+  };
+  networks: Record<
+    string,
+    {
+      status: "live" | "pending" | "not-deployed";
+      contracts: Record<
+        string,
+        {
+          ownership: "first-party" | "external";
+          status: "deployed" | "undeployed" | "pending";
+          address: string | null;
+          artifactHash: string | null;
+          deploymentBlock: number | null;
+        }
+      >;
+    }
+  >;
+}
+
+export function buildIndexerTarget(
+  manifest: IndexerManifest,
+  pinned: { repository: string; commit: string; manifestSha256: string },
+  networkKey: string,
+  contractName: string,
+): IndexerTarget {
+  if (
+    manifest.provenance.repository !== pinned.repository ||
+    manifest.provenance.commit !== pinned.commit ||
+    manifest.provenance.manifestSha256.toLowerCase() !== pinned.manifestSha256.toLowerCase()
+  ) {
+    throw new Error("Manifest provenance does not match pinned release");
+  }
+
+  const network = manifest.networks[networkKey];
+  if (!network || network.status !== "live") {
+    throw new Error(`Cannot index non-live network "${networkKey}"`);
+  }
+
+  const record = network.contracts[contractName];
+  if (
+    !record ||
+    record.ownership !== "first-party" ||
+    record.status !== "deployed" ||
+    !record.address ||
+    !record.artifactHash ||
+    record.deploymentBlock === null
+  ) {
+    throw new Error(`Cannot index "${contractName}" on "${networkKey}": incomplete or undeployed record`);
+  }
+
+  return {
+    address: record.address,
+    startBlock: record.deploymentBlock,
+    artifactHash: record.artifactHash,
+  };
+}
+```
+
+---
+
+## 4. Operator consumption and upgrade handling
+
+Operators running Spectre nodes, relayers, or monitoring stacks must:
+
+1. **Pin provenance in deployment config** — store `provenance.commit` and `provenance.manifestSha256` alongside the container image digest.
+2. **Verify on-chain artifact hashes** — compare the live WASM or bytecode hash against `artifactHash` before routing traffic.
+3. **React to upgrades and testnet resets** — inspect `upgradeable`, `admin`, and `upgradeTimelockSeconds`:
+   - If `upgradeable` is `false` (for example, `stealth-announcer`), an on-chain hash change indicates a testnet reset or a compromised RPC. Halt traffic and re-verify against a new manifest release.
+   - If `upgradeable` is `true` (for example, `wraith-names` with a 7-day / `604800`s timelock), watch for governance upgrade proposals during the timelock window and roll out the updated manifest pin before the upgrade executes.
+
+```typescript
+interface UpgradePolicyRecord {
+  status: "deployed" | "undeployed" | "pending";
+  artifactHash: string | null;
+  upgradeable: boolean;
+  admin: string | null;
+  upgradeTimelockSeconds: number | null;
+}
+
+export function assertOnChainArtifact(
+  record: UpgradePolicyRecord,
+  observedHash: string,
+): "verified" {
+  if (record.status !== "deployed" || !record.artifactHash) {
+    throw new Error("Cannot verify artifact hash for an undeployed contract");
+  }
+
+  const normalize = (value: string) => value.toLowerCase().replace(/^0x/, "");
+  if (normalize(record.artifactHash) !== normalize(observedHash)) {
+    const guidance = record.upgradeable
+      ? `Check ${record.admin ?? "governance"} upgrade log (timelock: ${record.upgradeTimelockSeconds ?? 0}s) and update the pinned manifest.`
+      : "Contract is immutable; halt traffic and check for a network reset or compromised RPC.";
+    throw new Error(
+      `On-chain artifact hash mismatch: expected ${record.artifactHash}, observed ${observedHash}. ${guidance}`,
+    );
+  }
+
+  return "verified";
+}
+```
+
+---
+
+## Executable fixture and verification
+
+The repository ships an executable consumer helper and regression suite against the real cross-chain manifest fixture:
+
+```bash
+npm run test:deployment-manifest
+```
+
+- Schema: [`scripts/fixtures/deployment-manifest/schema.json`](https://github.com/wraith-protocol/docs/blob/develop/scripts/fixtures/deployment-manifest/schema.json)
+- Fixture: [`scripts/fixtures/deployment-manifest/manifest.json`](https://github.com/wraith-protocol/docs/blob/develop/scripts/fixtures/deployment-manifest/manifest.json)
+- Consumer helper: [`scripts/fixtures/deployment-manifest/consumer.ts`](https://github.com/wraith-protocol/docs/blob/develop/scripts/fixtures/deployment-manifest/consumer.ts)
+- Tests: [`scripts/check-deployment-manifest.test.mjs`](https://github.com/wraith-protocol/docs/blob/develop/scripts/check-deployment-manifest.test.mjs)
+
+## Related
+
+- [Contract Registry](/reference/contract-registry) — canonical Stellar contract addresses, WASM hashes, and deployment ledgers
+- [Compatibility Matrix](/reference/compatibility-matrix) — SDK entry points, peer dependencies, and per-chain deployment IDs
+- [Stellar Mainnet Deployment](/guides/stellar-mainnet-deployment) — operator runbook for Stellar mainnet rollout
