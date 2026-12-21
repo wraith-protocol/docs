@@ -6,7 +6,7 @@ keywords: "Stellar, soroban, freighter, xlm, lumen, friendbot, stellar.expert, p
 
 `.wraith` names act as the core identity layer for the Wraith Protocol on Stellar. They map human-readable names to 64-byte stealth meta-addresses, making it easy to send private payments without dealing with raw keys.
 
-This guide covers the complete lifecycle of a `.wraith` name, from registration to subdomain delegation.
+This guide covers the complete lifecycle of a `.wraith` name, from registration to subdomains, expiry, and release.
 
 ## Naming Rules
 
@@ -14,6 +14,7 @@ To ensure consistency and compatibility across the protocol, names must adhere t
 - **Length:** 3 to 32 characters.
 - **Allowed characters:** Lowercase alphanumeric (`a-z`, `0-9`) only.
 - **Top-level domain:** All names are implicitly suffixed with `.wraith` (e.g., `alice` becomes `alice.wraith`).
+- **Subdomains:** One level only (`payments.alice`), on deployments with [subdomain support](#subdomains). Each label is at least 3 characters, and the full name, dot included, is at most 32 characters.
 
 > [!IMPORTANT]
 > **Privacy Implication:** While payments sent to a `.wraith` name use stealth addresses and are completely private, the **names themselves and their meta-address mappings are public**. Anyone can see who owns `alice.wraith`, but they cannot see how much XLM or USDC `alice.wraith` has received.
@@ -32,51 +33,29 @@ The Stellar naming registry is powered by the `wraith-names` Soroban contract. O
 
 See the [Stellar Contracts reference](/contracts/stellar#wraith-names) for the complete interface and deployment details.
 
+The testnet deployment exposes `register`, `resolve`, `name_of`, `update`, and `release`. The contract source in [wraith-protocol/contracts](https://github.com/wraith-protocol/contracts) adds `register_subdomain`, `extend_name_ttl`, and the gasless `*_on_behalf` calls. Those calls only work against a deployment built from that source, so the examples that use them take the contract ID as `<names-contract-id>` instead of the testnet ID.
+
+> [!NOTE]
+> **SDK support:** `@wraith-protocol/sdk` has no Stellar names API yet (its name helpers cover EVM, Solana, and CKB). Until it does, call the contract directly with the [`stellar` CLI](https://developers.stellar.org/docs/tools/cli) or the contract client in `@stellar/stellar-sdk`, as shown below.
+
+Meta-address arguments are the 64 raw bytes as 128 hex characters: the part of an `st:xlm:` meta-address after the prefix (spending key, then viewing key).
+
 ---
 
 ## Registration
 
-The registration operation binds an available name to your stealth meta-address. 
+The registration operation binds an available name to your stealth meta-address. `owner` must sign the transaction.
 
-### SDK Example
+### Wraith agent
 
 ```typescript
 import { Wraith, Chain } from "@wraith-protocol/sdk";
 
 const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
-const agent = wraith.agent(process.env.AGENT_ID!);
 
-// Agents automatically handle the registration via Soroban
-const tx = await agent.chat("register the name alice on stellar");
-console.log(tx.response);
-```
-
-### CLI Example
-
-```bash
-soroban contract invoke \
-  --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
-  --network testnet \
-  --source <your-key> \
-  -- register \
-  --caller <your-address> \
-  --name "alice" \
-  --meta_address <hex-encoded-meta-address>
-```
-
-> [!WARNING]
-> **Mempool Front-Running:** Stellar's mempool and consensus model (SCP) handles transaction ordering differently than EVM chains, but Soroban transactions are still subject to congestion and inclusion delays. If you are registering a high-value name, be aware that others observing the network may attempt to register the same name if your transaction is delayed.
-
-## Gasless / Delegated Registration
-
-You don't need XLM in your own wallet to register a name. The contract supports a gasless "on-behalf" flow using Soroban's built-in auth framework.
-
-By signing a Soroban auth payload, you can delegate the fee payment to a relayer or the Wraith API, which will submit the transaction and pay the network fees on your behalf.
-
-```typescript
-// The Wraith SDK handles delegated registration out-of-the-box
+// Creating an agent registers its name (alice.wraith)
 const agent = await wraith.createAgent({
-  name: "alice", // Automatically uses delegated registration if the agent lacks XLM
+  name: "alice",
   chain: Chain.Stellar,
   wallet: ownerKeypair.publicKey(),
   signature: Buffer.from(signature).toString("hex"),
@@ -84,28 +63,69 @@ const agent = await wraith.createAgent({
 });
 ```
 
+### CLI Example
+
+```bash
+stellar contract invoke \
+  --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
+  --network testnet \
+  --source-account <your-key> \
+  -- register \
+  --owner <your-address> \
+  --name alice \
+  --stealth_meta_address <hex-encoded-meta-address>
+```
+
+> [!WARNING]
+> **Mempool Front-Running:** Stellar's mempool and consensus model (SCP) handles transaction ordering differently than EVM chains, but Soroban transactions are still subject to congestion and inclusion delays. If you are registering a high-value name, be aware that others observing the network may attempt to register the same name if your transaction is delayed.
+
+## Gasless / Delegated Registration
+
+You don't need XLM in your own wallet to register a name. The contract source has `register_on_behalf`, `update_on_behalf`, and `release_on_behalf`: the owner signs the request with their ed25519 key, and a relayer submits the transaction and pays the fees. The testnet deployment above does not have these calls yet.
+
 ---
 
 ## Resolve a Name
 
-Resolving a name returns the 64-byte stealth meta-address associated with it.
+Resolving a name returns the 64-byte stealth meta-address associated with it. The client below only simulates the call. With the CLI, `--send=no` keeps the lookup a read-only simulation. Simulations never persist anything, including TTL renewal (see [Expiry and Renewal](#expiry-and-renewal)).
 
-### SDK Example
+### TypeScript Example
 
 ```typescript
-const metaAddress = await wraith.resolveName("alice.wraith", Chain.Stellar);
-console.log("Resolved meta-address:", metaAddress);
+import { contract, Networks } from "@stellar/stellar-sdk";
+
+// The read-only calls used below, typed as in the generated wraith-names binding.
+interface WraithNamesReader {
+  resolve(args: { name: string }): Promise<contract.AssembledTransaction<contract.Result<Buffer>>>;
+  name_of(args: {
+    stealth_meta_address: Buffer;
+  }): Promise<contract.AssembledTransaction<contract.Result<string>>>;
+}
+
+const names = (await contract.Client.from({
+  contractId: "CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV",
+  networkPassphrase: Networks.TESTNET,
+  rpcUrl: "https://soroban-testnet.stellar.org",
+})) as unknown as WraithNamesReader;
+
+const { result } = await names.resolve({ name: "alice" });
+if (result.isOk()) {
+  console.log("Resolved meta-address:", "st:xlm:" + Buffer.from(result.unwrap()).toString("hex"));
+} else {
+  console.log("alice is not registered");
+}
 ```
 
 ### CLI Example
 
 ```bash
-soroban contract invoke \
+stellar contract invoke \
   --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
   --network testnet \
-  --source <your-key> \
+  --source-account <your-key> \
+  --send=no \
   -- resolve \
-  --name "alice"
+  --name alice
 ```
 
 ![Name Resolution Flow](/assets/diagrams/stellar/name-resolution-stellar.svg)
@@ -116,22 +136,27 @@ soroban contract invoke \
 
 You can perform a reverse lookup to find the name associated with a specific meta-address.
 
-### SDK Example
+### TypeScript Example
 
 ```typescript
-const name = await wraith.lookupMetaAddress(metaAddress, Chain.Stellar);
-console.log("Associated name:", name); // Returns "alice"
+// `names` is the client from the previous example
+const metaAddress = "st:xlm:<128-hex-characters>";
+const lookup = await names.name_of({
+  stealth_meta_address: Buffer.from(metaAddress.slice("st:xlm:".length), "hex"),
+});
+console.log("Associated name:", lookup.result.isOk() ? lookup.result.unwrap() : "none"); // "alice"
 ```
 
 ### CLI Example
 
 ```bash
-soroban contract invoke \
+stellar contract invoke \
   --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
   --network testnet \
-  --source <your-key> \
+  --source-account <your-key> \
+  --send=no \
   -- name_of \
-  --meta_address <hex-encoded-meta-address>
+  --stealth_meta_address <hex-encoded-meta-address>
 ```
 
 ---
@@ -140,23 +165,16 @@ soroban contract invoke \
 
 If you rotate your keys or want to route payments to a different agent, you can update the meta-address mapping for a name you own.
 
-### SDK Example
-
-```typescript
-const update = await agent.chat("update my name mapping to the new meta-address on stellar");
-console.log(update.response);
-```
-
 ### CLI Example
 
 ```bash
-soroban contract invoke \
+stellar contract invoke \
   --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
   --network testnet \
-  --source <your-key> \
+  --source-account <your-key> \
   -- update \
-  --caller <your-address> \
-  --name "alice" \
+  --owner <your-address> \
+  --name alice \
   --new_meta_address <new-hex-encoded-meta-address>
 ```
 
@@ -164,56 +182,143 @@ soroban contract invoke \
 
 ## Release a Name
 
-If you no longer need a name, you can release it, making it available for others to register.
-
-### SDK Example
-
-```typescript
-const release = await agent.chat("release the name alice on stellar");
-console.log(release.response);
-```
+If you no longer need a name, you can release it, making it available for others to register. Releasing a name also retires all of its subdomains (see [Subdomains](#subdomains)).
 
 ### CLI Example
 
 ```bash
-soroban contract invoke \
+stellar contract invoke \
   --id CDEMB3MAE62ZOCCKZPTYSXR5CS5WVENPOU5MDVK4PNKTZXFVDC74AFBV \
   --network testnet \
-  --source <your-key> \
+  --source-account <your-key> \
   -- release \
-  --caller <your-address> \
-  --name "alice"
+  --owner <your-address> \
+  --name alice
 ```
 
 ---
 
-## Subdomain Delegation
+## Subdomains
+
+The owner of a top-level name (e.g., `alice.wraith`) can register subdomains under it (e.g., `payments.alice.wraith`), each mapped to its own stealth meta-address. Organizations and applications can use this to give their users Wraith identities under their own namespace.
+
+Subdomains are stored in the same `wraith-names` contract as top-level names. There is no separate resolver contract.
 
 > [!NOTE]
-> **Upcoming Feature:** Subdomain delegation relies on the v2 hierarchical naming contract, which is shipping in the upcoming Contracts Wave. This section will be fully functional once the release goes live on mainnet.
+> **Deployment required:** `register_subdomain` and `extend_name_ttl` landed in the contract source after the testnet deployment above, which does not expose them. Run these examples against a `wraith-names` deployment built from the current [contracts source](https://github.com/wraith-protocol/contracts/tree/develop/stellar/wraith-names), and replace `<names-contract-id>` with its contract ID.
 
-Hierarchical subdomain delegation allows a parent name owner (e.g., `alice.wraith`) to issue subdomains (e.g., `payments.alice.wraith`) without requiring the subdomain owner to interact with the top-level registry.
+### Rules
 
-This is particularly useful for organizations or applications that want to provide native Wraith identities to their users under their own namespace.
+- **Parent must exist.** `parent` must be a registered top-level name.
+- **Parent owner only.** The `owner` argument must be the parent's current owner, and must sign. Nobody else can register, update, or release a subdomain.
+- **Control follows the parent.** Whoever owns the parent manages its subdomains: updates and releases of `payments.alice` are signed by the owner of `alice`.
+- **One level.** `payments.alice` is allowed; `team.payments.alice` is not.
 
-### Delegation Flow
+### Register a Subdomain
 
-1. The owner of `alice.wraith` sets a **Delegation Resolver** address on their name record.
-2. When a user attempts to resolve `payments.alice.wraith`, the SDK automatically detects the subdomain structure.
-3. The SDK queries the parent name's Delegation Resolver for the `payments` record.
-4. The Delegation Resolver returns the stealth meta-address for `payments.alice.wraith`.
+`register_subdomain(owner, parent, label, stealth_meta_address)` registers `label.parent`. It is equivalent to calling `register` with the full name `payments.alice`.
 
-### SDK Example (Upcoming)
-
-```typescript
-// 1. Set the delegation resolver for your main name
-await agent.chat("set subdomain resolver to CC... on stellar");
-
-// 2. Add a user to your custom resolver
-await customResolver.addSubdomain("payments", userMetaAddress);
-
-// 3. Resolving "payments.alice.wraith" will now route through your resolver
-const resolved = await wraith.resolveName("payments.alice.wraith", Chain.Stellar);
+```bash
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <parent-owner-key> \
+  -- register_subdomain \
+  --owner <parent-owner-address> \
+  --parent alice \
+  --label payments \
+  --stealth_meta_address <hex-encoded-meta-address>
 ```
 
-For custom integrations, developers can implement the standard `SubdomainResolver` interface in their own Soroban contracts, allowing for custom logic such as subscription-based names, NFT-gated names, or off-chain resolution using signed attestations.
+### Resolve a Subdomain
+
+Resolve a subdomain by its full name. The contract checks that the parent is still live, then returns the subdomain's own meta-address.
+
+```bash
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <your-key> \
+  --send=no \
+  -- resolve \
+  --name payments.alice
+```
+
+### Update or Release a Subdomain
+
+Use `update` and `release` with the full subdomain name, signed by the parent's owner.
+
+```bash
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <parent-owner-key> \
+  -- update \
+  --owner <parent-owner-address> \
+  --name payments.alice \
+  --new_meta_address <new-hex-encoded-meta-address>
+
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <parent-owner-key> \
+  -- release \
+  --owner <parent-owner-address> \
+  --name payments.alice
+```
+
+### When the Parent Is Released
+
+Releasing `alice` retires every subdomain registered under it. They stop resolving, their reverse lookups fail, and calls on them return `NameNotFound`. They do not come back if `alice` is registered again, by the same owner or anyone else. The next owner of `alice` registers subdomains from scratch.
+
+### Expiry and Renewal
+
+Names live in Soroban persistent storage with a time to live (TTL). If an entry is not renewed in time it is archived. Registering or updating a name, or submitting (not simulating) a `resolve` or `name_of` transaction, tops its TTL back up to about 30 days, but only once less than about a day is left. A submitted `resolve` of a subdomain does the same for its parent. Simulated lookups renew nothing. To renew a name on purpose, call `extend_name_ttl`.
+
+A subdomain is only usable while its parent's entry is live. There is no `NamesError` for an expired parent: an archived parent entry has to be restored before calls on its subdomains work. Depending on the network and tooling, the invoking transaction restores it automatically (for a fee) or you restore it first with `stellar contract restore`. Then renew it.
+
+`extend_name_ttl(name, extend_to_ledger)` renews a name. Anyone can call it. `extend_to_ledger` is a TTL in ledgers from now (518400 is about 30 days). Renewing a subdomain renews its parent too; renewing a parent does not renew its subdomains.
+
+```bash
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <your-key> \
+  -- extend_name_ttl \
+  --name payments.alice \
+  --extend_to_ledger 518400
+```
+
+### Errors
+
+Failed calls return a contract error. The `stellar` CLI prints it as `Error(Contract, #N)`.
+
+| Error | Code | When |
+|---|---|---|
+| `NotOwner` | `Error(Contract, #7)` | The `owner` account, which signed the call, is not the parent's current owner (register, update, or release a subdomain). |
+| `ParentNotFound` | `Error(Contract, #20)` | `register_subdomain` names a parent that is not registered, or was released. |
+| `NameNotFound` | `Error(Contract, #6)` | The subdomain does not exist, or its parent was released (resolve, `name_of`, update, release, renew). |
+| `NameTooDeep` | `Error(Contract, #29)` | The label contains a dot, or the parent is itself a subdomain. |
+| `NameTaken` | `Error(Contract, #1)` | The subdomain is already registered. |
+| `NameTooShort` | `Error(Contract, #2)` | The label is shorter than 3 characters. |
+| `NameTooLong` | `Error(Contract, #3)` | `label.parent` is longer than 32 characters. |
+| `InvalidNameCharacter` | `Error(Contract, #4)` | The label has a character outside `a-z` and `0-9`. |
+
+For example, an account that does not own `alice` gets `NotOwner` when it tries to register a subdomain under it with its own address and key:
+
+```bash
+# Fails with `NotOwner`, Error(Contract, #7)
+stellar contract invoke \
+  --id <names-contract-id> \
+  --network testnet \
+  --source-account <other-key> \
+  -- register_subdomain \
+  --owner <other-address> \
+  --parent alice \
+  --label team \
+  --stealth_meta_address <hex-encoded-meta-address>
+```
+
+Passing the parent owner's address in `--owner` while signing with another key fails earlier: `owner` has not authorized the call, so it is rejected with an authorization error before the contract checks ownership, not with `NotOwner`.
+
+The full list is in the [Stellar error catalog](https://github.com/wraith-protocol/contracts/blob/develop/stellar/ERRORS.md).

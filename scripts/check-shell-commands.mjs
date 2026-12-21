@@ -155,6 +155,9 @@ const NETWORK_ALLOWLIST = [
   /^soroban\s+contract\s+info\s+/,
   // soroban contract invoke — invocations in wraith-names guides (testnet).
   /^soroban\s+contract\s+invoke\s+/,
+  // stellar contract invoke — wraith-names guide examples (testnet or a
+  // placeholder deployment ID).
+  /^stellar\s+contract\s+invoke\s+/,
   // git clone — used in self-hosted deployment guide.
   /^git\s+clone\s+https:\/\/github\.com\/wraith-protocol\//,
   // docker buildx build — TEE image build in architecture/tee.mdx.
