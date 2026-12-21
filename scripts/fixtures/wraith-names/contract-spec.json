@@ -1,0 +1,201 @@
+{
+  "source": {
+    "repository": "wraith-protocol/contracts",
+    "commit": "939a88ebe42739c5dc0aa4a47bee14ea55ac602b",
+    "binding": "stellar/bindings/typescript/wraith-names/src/index.ts",
+    "bindingSha256": "4b6a2a7f3e750f3a044416934c88932ec4a45b0bc3e40107c0bb76926493a9a3",
+    "abi": "stellar/abi/wraith_names.json",
+    "abiSha256": "683ce8d5245d0a00c3713ff20ecc22bc5408838fa6f2ec9b5d031ce347023e65",
+    "regenerate": "node scripts/generate-wraith-names-fixture.mjs --contracts <contracts checkout>"
+  },
+  "functions": {
+    "approve_rotate_auction_admin": [
+      "caller: address"
+    ],
+    "approve_rotate_signers": [
+      "caller: address"
+    ],
+    "auction_config": [],
+    "auctions_pending_settlement": [],
+    "bulk_register": [
+      "owner: address",
+      "names: vec<string>",
+      "meta_addresses: vec<bytes>"
+    ],
+    "bulk_renew": [
+      "names: vec<string>",
+      "extend_to_ledger: u32"
+    ],
+    "cancel_rotate_auction_admin": [
+      "caller: address"
+    ],
+    "cancel_rotate_signers": [
+      "caller: address"
+    ],
+    "claim_name": [
+      "winner: address",
+      "name: string",
+      "stealth_meta_address: bytes"
+    ],
+    "commit_bid": [
+      "bidder: address",
+      "name: string",
+      "commitment: bytes_n<32>",
+      "deposit: i128"
+    ],
+    "compute_commitment": [
+      "name: string",
+      "bidder: address",
+      "amount: i128",
+      "salt: bytes_n<32>"
+    ],
+    "execute_rotate_auction_admin": [
+      "caller: address"
+    ],
+    "execute_rotate_signers": [
+      "caller: address"
+    ],
+    "extend_name_ttl": [
+      "name: string",
+      "extend_to_ledger: u32"
+    ],
+    "get_auction": [
+      "name: string"
+    ],
+    "init": [
+      "admin: address"
+    ],
+    "init_auctions": [
+      "admin: address",
+      "treasury: address",
+      "token: address",
+      "reserve_price: i128",
+      "commit_secs: u64",
+      "reveal_secs: u64"
+    ],
+    "init_multisig": [
+      "signers: vec<address>",
+      "threshold: u32"
+    ],
+    "is_paused": [],
+    "name_of": [
+      "stealth_meta_address: bytes"
+    ],
+    "pause": [
+      "caller: address"
+    ],
+    "pending_auction_admin_rotation": [],
+    "pending_rotation": [],
+    "propose_rotate_auction_admin": [
+      "caller: address",
+      "new_admin: address"
+    ],
+    "propose_rotate_signers": [
+      "caller: address",
+      "new_signers: vec<address>",
+      "new_threshold: u32"
+    ],
+    "register": [
+      "owner: address",
+      "name: string",
+      "stealth_meta_address: bytes"
+    ],
+    "register_on_behalf": [
+      "owner: address",
+      "name: string",
+      "stealth_meta_address: bytes",
+      "signature: bytes_n<64>",
+      "expiry: u64"
+    ],
+    "register_subdomain": [
+      "owner: address",
+      "parent: string",
+      "label: string",
+      "stealth_meta_address: bytes"
+    ],
+    "release": [
+      "owner: address",
+      "name: string"
+    ],
+    "release_on_behalf": [
+      "owner: address",
+      "name: string",
+      "signature: bytes_n<64>",
+      "expiry: u64"
+    ],
+    "resolve": [
+      "name: string"
+    ],
+    "reveal_bid": [
+      "bidder: address",
+      "name: string",
+      "amount: i128",
+      "salt: bytes_n<32>"
+    ],
+    "settle_auction": [
+      "name: string"
+    ],
+    "signers": [],
+    "start_auction": [
+      "name: string"
+    ],
+    "threshold": [],
+    "unpause": [
+      "caller: address"
+    ],
+    "update": [
+      "owner: address",
+      "name: string",
+      "new_meta_address: bytes"
+    ],
+    "update_on_behalf": [
+      "owner: address",
+      "name: string",
+      "new_meta_address: bytes",
+      "signature: bytes_n<64>",
+      "expiry: u64"
+    ],
+    "withdraw_bid": [
+      "bidder: address",
+      "name: string"
+    ]
+  },
+  "errors": {
+    "NamesError": {
+      "NameTaken": 1,
+      "NameTooShort": 2,
+      "NameTooLong": 3,
+      "InvalidNameCharacter": 4,
+      "InvalidMetaAddress": 5,
+      "NameNotFound": 6,
+      "NotOwner": 7,
+      "SignatureExpired": 8,
+      "SignatureReplay": 9,
+      "InvalidSigner": 10,
+      "NotGuardian": 11,
+      "NoProposal": 12,
+      "ProposalAlreadyExists": 13,
+      "AlreadyApproved": 14,
+      "DelayNotElapsed": 15,
+      "ThresholdNotMet": 16,
+      "TooManyGuardians": 17,
+      "InvalidThreshold": 18,
+      "InvalidExtendLedger": 19,
+      "ParentNotFound": 20,
+      "MultisigNotInitialized": 21,
+      "MultisigAlreadyInitialized": 22,
+      "NotSigner": 23,
+      "RotationAlreadyPending": 24,
+      "NoPendingRotation": 25,
+      "AlreadyApprovedRotation": 26,
+      "QuorumNotMet": 27,
+      "TimelockNotElapsed": 28,
+      "NameTooDeep": 29,
+      "BulkLimitExceeded": 30,
+      "PremiumAuctionRequired": 31,
+      "Paused": 32,
+      "AuctionsNotInitialized": 1600,
+      "AuctionInProgress": 1601
+    }
+  }
+}
