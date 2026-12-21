@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  assertPreviewManifest as assertManifestImpl,
+  validatePreviewManifest as validateManifestImpl,
+} from "../manifest.mjs";
 
 /**
  * Shared health checks for the offline docs preview.
@@ -53,6 +57,14 @@ export type Observation = {
   externalRequests: string[];
   failedAssetResponses: string[];
 };
+
+export function validatePreviewManifest(manifest: PreviewManifest): string[] {
+  return validateManifestImpl(manifest);
+}
+
+export function assertPreviewManifest(manifest: PreviewManifest): void {
+  assertManifestImpl(manifest);
+}
 
 export function loadManifest(): PreviewManifest {
   const file = path.resolve(process.cwd(), "preview-dist", "_preview", "manifest.json");
