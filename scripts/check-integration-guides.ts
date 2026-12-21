@@ -42,7 +42,7 @@ const guideConfigs: GuideConfig[] = [
   {
     file: "guides/stellar-federation.mdx",
     languages: new Set(["ts", "typescript", "tsx"]),
-    fixtures: ["scripts/fixtures/stellar-federation/react-wrapper.tsx"],
+    fixtures: ["scripts/fixtures/stellar-federation/react-wrapper.tsx.tmpl"],
   },
 ];
 
@@ -124,7 +124,7 @@ export async function checkIntegrationGuides(
 
     for (const fixtureRel of guide.fixtures ?? []) {
       const fixtureSource = await readFile(path.join(repoRoot, fixtureRel), "utf8");
-      const name = path.basename(fixtureRel);
+      const name = path.basename(fixtureRel).replace(/\.tmpl$/, "");
       if (usedNames.has(name)) {
         errors.push(`${fixtureRel}: duplicate module name '${name}'.`);
         continue;
