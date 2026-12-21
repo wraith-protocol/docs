@@ -132,3 +132,77 @@ test("guides/stellar-federation.mdx only bypasses clearly-labeled pseudocode", a
     );
   }
 });
+
+test("renamed SDK scanner method breaks the Solid guide type-check", async () => {
+  const { tmpDir, packageDir } = await createMutatedNodeModules("@wraith-protocol", "sdk");
+  try {
+    const sdkDts = path.join(packageDir, "dist", "index.d.ts");
+    const original = await readFile(sdkDts, "utf8");
+    const mutated = original.replace(/\bscanPayments\(/g, "scanIncomingPayments(");
+    assert.notEqual(mutated, original, "Expected scanPayments in SDK types");
+    await writeFile(sdkDts, mutated, "utf8");
+
+    await assert.rejects(
+      () => checkIntegrationGuides({ repoRoot, nodeModulesDir: tmpDir }),
+      (err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        assert.match(message, /guides\/integrations\/solid\.mdx:\d+:\d+.*scanPayments/);
+        return true;
+      },
+    );
+  } finally {
+    await rm(tmpDir, { force: true, recursive: true });
+  }
+});
+
+for (const symbol of ["createPaymentReceiver", "PaymentList"]) {
+  test(`renamed Solid guide export ${symbol} breaks its importers`, async () => {
+    const tmpRoot = await mkdtemp(path.join(tmpdir(), "wraith-guides-test-"));
+    try {
+      await cp(path.join(repoRoot, "guides"), path.join(tmpRoot, "guides"), { recursive: true });
+      await cp(
+        path.join(repoRoot, "scripts", "fixtures"),
+        path.join(tmpRoot, "scripts", "fixtures"),
+        { recursive: true },
+      );
+      const solidMdx = path.join(tmpRoot, "guides", "integrations", "solid.mdx");
+      const original = await readFile(solidMdx, "utf8");
+      const mutated = original.replace(
+        `export function ${symbol}(`,
+        `export function renamed${symbol}(`,
+      );
+      assert.notEqual(mutated, original, `Expected an exported ${symbol} in the Solid guide`);
+      await writeFile(solidMdx, mutated, "utf8");
+
+      await assert.rejects(
+        () => checkIntegrationGuides({ repoRoot: tmpRoot, nodeModulesDir: realNodeModules }),
+        (err) => {
+          const message = err instanceof Error ? err.message : String(err);
+          const location = String.raw`solid(\.mdx|/app\.tsx\.tmpl):\d+:\d+`;
+          assert.match(message, new RegExp(`${location}.*\\b${symbol}\\b`));
+          return true;
+        },
+      );
+    } finally {
+      await rm(tmpRoot, { force: true, recursive: true });
+    }
+  });
+}
+
+test("guides/integrations/solid.mdx has no bypassed TypeScript fences", async () => {
+  const mdx = await readFile(path.join(repoRoot, "guides", "integrations", "solid.mdx"), "utf8");
+  const allowlist = JSON.parse(
+    await readFile(path.join(repoRoot, "scripts", "snippet-bypass-allowlist.json"), "utf8"),
+  );
+
+  const bypassed = mdx
+    .split(/\r?\n/)
+    .flatMap((line, index) =>
+      line.startsWith("```") && /\bno-check\b/.test(line) ? [index + 1] : [],
+    );
+  assert.deepEqual(bypassed, []);
+  assert.deepEqual(
+    allowlist.filter((entry) => entry.file === "guides/integrations/solid.mdx"),
+    [],
+  );
+});

@@ -36,7 +36,7 @@ CI inventories every bypass in the documentation and enforces that:
 2. **Category**: Every entry must declare a valid category:
    - `output`: Pure command-line or API output (e.g., example JSON responses or CLI stdout).
    - `pseudocode`: Intentional pseudocode, partial syntax fragments, or algorithmic logic not meant to be executed directly.
-   - `framework-example`: Framework integration glue (e.g., Vue, Nuxt, Solid) importing libraries outside the docs repository's dependencies.
+   - `framework-example`: Framework integration glue (e.g., Vue, Nuxt) importing libraries outside the docs repository's dependencies.
    - `snippet-stub`: Language stub requiring external crates or modules not bundled in CI.
 3. **Expiring**: Entries must define an expiration/review date (`YYYY-MM-DD`). CI fails if any entry is expired, prompting maintainers to review whether the snippet can now be made runnable.
 4. **No Stale or Duplicate Entries**: CI fails if an allowlist entry refers to a fence that no longer carries a bypass marker, or if entries are duplicated.
