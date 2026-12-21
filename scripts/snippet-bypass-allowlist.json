@@ -2,6 +2,7 @@
   {
     "file": "architecture/announcement-format.mdx",
     "line": 17,
+    "kind": "fence",
     "category": "output",
     "reason": "Schema illustration with type placeholders and comments",
     "owner": "@truthixify",
@@ -10,6 +11,7 @@
   {
     "file": "architecture/chain-connectors.mdx",
     "line": 350,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Illustrative connector method body demonstrating agent state lookup",
     "owner": "@truthixify",
@@ -18,6 +20,7 @@
   {
     "file": "architecture/overview.mdx",
     "line": 75,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Illustrative agent tool execution dispatch snippet",
     "owner": "@truthixify",
@@ -26,6 +29,7 @@
   {
     "file": "architecture/tee.mdx",
     "line": 61,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Illustrative TEE chat key re-derivation method snippet",
     "owner": "@truthixify",
@@ -34,6 +38,7 @@
   {
     "file": "contracts/ckb.mdx",
     "line": 78,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "CKB RISC-V contract entrypoint verification flow logic",
     "owner": "@truthixify",
@@ -42,6 +47,7 @@
   {
     "file": "contracts/ckb.mdx",
     "line": 111,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "CKB Blake2b hash helper function snippet",
     "owner": "@truthixify",
@@ -50,6 +56,7 @@
   {
     "file": "contracts/ckb.mdx",
     "line": 212,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "CKB name resolution script entrypoint verification logic",
     "owner": "@truthixify",
@@ -58,6 +65,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 24,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor instruction signature stub",
     "owner": "@truthixify",
@@ -66,6 +74,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 36,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor accounts struct definition stub",
     "owner": "@truthixify",
@@ -74,6 +83,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 46,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor event struct definition stub",
     "owner": "@truthixify",
@@ -82,6 +92,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 88,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor send_sol instruction signature stub",
     "owner": "@truthixify",
@@ -90,6 +101,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 101,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor SendSol accounts struct definition stub",
     "owner": "@truthixify",
@@ -98,6 +110,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 117,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor send_spl instruction signature stub",
     "owner": "@truthixify",
@@ -106,6 +119,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 130,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor SendSpl accounts struct definition stub",
     "owner": "@truthixify",
@@ -114,6 +128,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 181,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor register instruction signature stub",
     "owner": "@truthixify",
@@ -122,6 +137,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 193,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor update instruction signature stub",
     "owner": "@truthixify",
@@ -130,6 +146,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 204,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor release instruction signature stub",
     "owner": "@truthixify",
@@ -138,6 +155,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 212,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor resolve instruction signature stub",
     "owner": "@truthixify",
@@ -146,6 +164,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 218,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor NameRecord account struct definition stub",
     "owner": "@truthixify",
@@ -154,6 +173,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 232,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor PDA seeds derivation expression fragment",
     "owner": "@truthixify",
@@ -162,6 +182,7 @@
   {
     "file": "contracts/solana.mdx",
     "line": 246,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Solana Anchor WraithError enum definition stub",
     "owner": "@truthixify",
@@ -170,6 +191,7 @@
   {
     "file": "contracts/stellar.mdx",
     "line": 26,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Soroban contract announce function interface signature",
     "owner": "@truthixify",
@@ -178,6 +200,7 @@
   {
     "file": "contracts/stellar.mdx",
     "line": 71,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Soroban contract register_keys function interface signature",
     "owner": "@truthixify",
@@ -186,6 +209,7 @@
   {
     "file": "contracts/stellar.mdx",
     "line": 108,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Soroban contract trait signatures for stealth sender interface",
     "owner": "@truthixify",
@@ -194,6 +218,7 @@
   {
     "file": "contracts/stellar.mdx",
     "line": 172,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Soroban contract trait signatures for wraith-names interface",
     "owner": "@truthixify",
@@ -202,6 +227,7 @@
   {
     "file": "contracts/stellar.mdx",
     "line": 282,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Local build artifact deployment command referencing non-shipped target/ wasm file",
     "owner": "@truthixify",
@@ -210,6 +236,7 @@
   {
     "file": "guides/integrations/nuxt.mdx",
     "line": 130,
+    "kind": "fence",
     "category": "framework-example",
     "reason": "Nuxt composable example importing uninstalled Vue/Nuxt reactivity hooks",
     "owner": "@truthixify",
@@ -218,6 +245,7 @@
   {
     "file": "guides/integrations/vue.mdx",
     "line": 90,
+    "kind": "fence",
     "category": "framework-example",
     "reason": "Vue 3 composable example importing uninstalled vue reactivity APIs",
     "owner": "@truthixify",
@@ -226,6 +254,7 @@
   {
     "file": "guides/integrations/vue.mdx",
     "line": 178,
+    "kind": "fence",
     "category": "framework-example",
     "reason": "Vue 3 client initialization snippet importing uninstalled Nuxt runtime config",
     "owner": "@truthixify",
@@ -234,6 +263,7 @@
   {
     "file": "guides/ops/monitoring-and-on-call.mdx",
     "line": 73,
+    "kind": "fence",
     "category": "snippet-stub",
     "reason": "Rust Prometheus exporter snippet importing external prometheus and lazy_static crates",
     "owner": "@truthixify",
@@ -242,6 +272,7 @@
   {
     "file": "guides/ops/self-hosted-deployment.mdx",
     "line": 120,
+    "kind": "fence",
     "category": "output",
     "reason": "Example deployment summary JSON output containing placeholder contract IDs",
     "owner": "@truthixify",
@@ -250,6 +281,7 @@
   {
     "file": "guides/stellar-federation.mdx",
     "line": 447,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Illustrative RedisFederationCache pseudocode importing uninstalled redis client",
     "owner": "@truthixify",
@@ -258,6 +290,7 @@
   {
     "file": "guides/stellar-troubleshooting.mdx",
     "line": 260,
+    "kind": "fence",
     "category": "pseudocode",
     "reason": "Soroban contracterror enum definition illustrative snippet",
     "owner": "@truthixify",
