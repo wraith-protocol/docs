@@ -1,177 +1,225 @@
+import { createHash } from "node:crypto";
 import { getDeployment as getCkbDeployment } from "@wraith-protocol/sdk/chains/ckb";
 import { getDeployment as getEvmDeployment } from "@wraith-protocol/sdk/chains/evm";
 import { getDeployment as getSolanaDeployment } from "@wraith-protocol/sdk/chains/solana";
 import { getDeployment as getStellarDeployment } from "@wraith-protocol/sdk/chains/stellar";
 
 export type ChainFamily = "evm" | "stellar" | "solana" | "ckb";
-export type NetworkStatus = "live" | "pending" | "not-deployed";
-export type ContractStatus = "deployed" | "undeployed" | "pending";
-export type ArtifactOwnership = "first-party" | "external";
+export type ArtifactHashAlgorithm = "keccak256" | "sha256" | "blake2b-256";
+export type ProvenanceStatus = "source-verified" | "unverifiable";
 
-export interface ManifestProvenance {
-  repository: string;
-  commit: string;
-  sourcePath: string;
-  manifestSha256: string;
+export interface ArtifactHash {
+  algorithm: ArtifactHashAlgorithm;
+  value: string;
+}
+
+export interface ContractProvenance {
+  status: ProvenanceStatus;
+  reason?: string;
+}
+
+export interface ContractDeploymentMeta {
+  height: number;
+  txHash?: string | null;
+  deployer?: string | null;
+  timestamp?: string | null;
+}
+
+export interface CkbContractMeta {
+  hashType: "data" | "data1" | "data2" | "type";
+  cellDep: {
+    txHash: string;
+    index: number;
+    depType: "code" | "dep_group";
+  };
+}
+
+export interface SolanaContractMeta {
+  programData: string;
+  upgradeAuthority: string | null;
 }
 
 export interface ContractRecord {
-  ownership: ArtifactOwnership;
-  status: ContractStatus;
-  sdkKey: string | null;
-  address: string | null;
+  name: string;
+  id: string;
   version: string | null;
-  artifactHash: string | null;
-  deploymentBlock: number | null;
-  upgradeable: boolean;
-  admin: string | null;
-  upgradeTimelockSeconds: number | null;
+  sourceCommit: string | null;
+  provenance?: ContractProvenance;
+  external?: boolean;
+  artifactHash: ArtifactHash;
+  abi?: {
+    path: string;
+    sha256: string;
+  };
+  deployment: ContractDeploymentMeta;
+  ckb?: CkbContractMeta;
+  solana?: SolanaContractMeta;
 }
 
-export interface NetworkManifest {
+export interface UndeployedRecord {
+  name: string;
+  reason: string;
+}
+
+export interface NetworkDeployment {
   chain: ChainFamily;
-  environment: "mainnet" | "testnet" | "devnet" | "futurenet";
-  status: NetworkStatus;
-  sdkNetwork: string | null;
-  networkId: string | number | null;
-  contracts: Record<string, ContractRecord>;
+  network: string;
+  networkId: string;
+  rpcUrl?: string;
+  recordedBy: "deploy-script" | "chain-query";
+  contracts: ContractRecord[];
+  undeployed?: UndeployedRecord[];
 }
 
-export interface DeploymentManifest {
-  schemaVersion: "1.0.0";
-  generatedAt: string;
-  provenance: ManifestProvenance;
-  networks: Record<string, NetworkManifest>;
-}
-
-export interface PinnedProvenance {
-  repository: string;
-  commit: string;
-  manifestSha256: string;
+export interface DeploymentManifestV1 {
+  $schema?: string;
+  schemaVersion: 1;
+  deployments: NetworkDeployment[];
 }
 
 const COMMIT_RE = /^[0-9a-f]{40}$/;
-const SHA256_RE = /^(0x)?[0-9a-fA-F]{64}$/;
+const HEX32_RE = /^0x[0-9a-f]{64}$/;
 
-export function assertProvenance(
-  manifest: DeploymentManifest,
-  expected: PinnedProvenance,
-): void {
-  if (manifest.schemaVersion !== "1.0.0") {
-    throw new Error(`Unsupported manifest schemaVersion: ${manifest.schemaVersion}`);
-  }
-  if (!COMMIT_RE.test(manifest.provenance.commit)) {
-    throw new Error(`Invalid provenance commit SHA: ${manifest.provenance.commit}`);
-  }
-  if (!SHA256_RE.test(manifest.provenance.manifestSha256)) {
-    throw new Error(`Invalid provenance manifestSha256: ${manifest.provenance.manifestSha256}`);
-  }
-  if (manifest.provenance.repository !== expected.repository) {
+export function verifyManifestBytes(rawBytes: Buffer | Uint8Array, expectedSha256: string): void {
+  const actual = createHash("sha256").update(rawBytes).digest("hex");
+  if (actual !== expectedSha256.toLowerCase()) {
     throw new Error(
-      `Provenance repository mismatch: expected ${expected.repository}, got ${manifest.provenance.repository}`,
-    );
-  }
-  if (manifest.provenance.commit !== expected.commit) {
-    throw new Error(
-      `Provenance commit mismatch: expected ${expected.commit}, got ${manifest.provenance.commit}`,
-    );
-  }
-  if (manifest.provenance.manifestSha256.toLowerCase() !== expected.manifestSha256.toLowerCase()) {
-    throw new Error(
-      `Provenance hash mismatch: expected ${expected.manifestSha256}, got ${manifest.provenance.manifestSha256}`,
+      `Manifest source SHA-256 mismatch: expected ${expectedSha256}, got ${actual}`,
     );
   }
 }
 
-export function selectLiveNetwork(
-  manifest: DeploymentManifest,
-  networkKey: string,
-): NetworkManifest {
-  const network = manifest.networks[networkKey];
-  if (!network) {
-    throw new Error(`Unknown network "${networkKey}" in deployment manifest`);
+export function selectNetwork(
+  manifest: DeploymentManifestV1,
+  chain: ChainFamily,
+  network: string,
+  expectedNetworkId?: string,
+): NetworkDeployment {
+  if (manifest.schemaVersion !== 1) {
+    throw new Error(`Unsupported manifest schemaVersion: ${String(manifest.schemaVersion)}`);
   }
-  if (network.status !== "live") {
+  const matches = manifest.deployments.filter(
+    (entry) => entry.chain === chain && entry.network === network,
+  );
+  if (matches.length === 0) {
+    throw new Error(`Network "${chain}/${network}" is not present in deployment manifest`);
+  }
+  if (matches.length > 1) {
+    throw new Error(`Duplicate network records for "${chain}/${network}" in deployment manifest`);
+  }
+  const selected = matches[0];
+  if (expectedNetworkId !== undefined && selected.networkId !== expectedNetworkId) {
     throw new Error(
-      `Network "${networkKey}" is not live (status: "${network.status}"); refusing to continue`,
+      `Network ID mismatch for "${chain}/${network}": expected ${expectedNetworkId}, got ${selected.networkId}`,
     );
   }
-  return network;
+  return selected;
 }
 
 export function resolveContract(
-  network: NetworkManifest,
+  deployment: NetworkDeployment,
   contractName: string,
-  options: { requiredOwnership: ArtifactOwnership } = { requiredOwnership: "first-party" },
-): ContractRecord & { address: string } {
-  const record = network.contracts[contractName];
+  options: { allowExternal?: boolean; requireSourceVerified?: boolean } = {},
+): ContractRecord {
+  const undeployed = deployment.undeployed?.find((item) => item.name === contractName);
+  const record = deployment.contracts.find((item) => item.name === contractName);
+
+  if (undeployed && record) {
+    throw new Error(
+      `Invalid manifest: "${contractName}" appears in both contracts[] and undeployed[]`,
+    );
+  }
+  if (undeployed) {
+    throw new Error(
+      `Contract "${contractName}" is undeployed on "${deployment.network}": ${undeployed.reason}`,
+    );
+  }
   if (!record) {
-    throw new Error(`Contract "${contractName}" is missing from network manifest`);
-  }
-  if (record.ownership !== options.requiredOwnership) {
     throw new Error(
-      `Contract "${contractName}" has ownership "${record.ownership}", expected "${options.requiredOwnership}"`,
+      `Contract "${contractName}" is missing from "${deployment.chain}/${deployment.network}"`,
     );
   }
-  if (record.status !== "deployed" || !record.address || record.address.trim() === "") {
+
+  const isExternal = record.external === true;
+  if (isExternal && !options.allowExternal) {
     throw new Error(
-      `Contract "${contractName}" is not deployed (status: "${record.status}"); failing closed`,
+      `Contract "${contractName}" is marked external: true; refusing to treat it as a first-party Wraith artifact`,
     );
   }
-  return { ...record, address: record.address };
+
+  if (!isExternal) {
+    if (!record.provenance) {
+      throw new Error(
+        `First-party contract "${contractName}" is missing required provenance metadata`,
+      );
+    }
+    if (record.provenance.status === "source-verified") {
+      if (!record.sourceCommit || !COMMIT_RE.test(record.sourceCommit)) {
+        throw new Error(
+          `Contract "${contractName}" claims source-verified without a valid 40-hex sourceCommit`,
+        );
+      }
+    } else if (options.requireSourceVerified) {
+      throw new Error(
+        `Contract "${contractName}" provenance is "${record.provenance.status}": ${record.provenance.reason ?? "no reason given"}`,
+      );
+    }
+  }
+
+  return record;
 }
 
 export function verifyArtifactHash(
   record: ContractRecord,
-  observedOnChainHash: string,
+  observed: ArtifactHash,
 ): void {
-  if (!record.artifactHash) {
-    throw new Error("Manifest record has no pinned artifactHash to verify");
+  if (!HEX32_RE.test(observed.value)) {
+    throw new Error(`Invalid observed artifact hash value: ${observed.value}`);
   }
-  if (!SHA256_RE.test(observedOnChainHash)) {
-    throw new Error(`Invalid observed artifact hash: ${observedOnChainHash}`);
-  }
-  const normalize = (value: string) => value.toLowerCase().replace(/^0x/, "");
-  if (normalize(record.artifactHash) !== normalize(observedOnChainHash)) {
+  if (record.artifactHash.algorithm !== observed.algorithm) {
     throw new Error(
-      `Artifact hash mismatch: manifest pins ${record.artifactHash}, observed ${observedOnChainHash}`,
+      `Artifact hash algorithm mismatch for "${record.name}": manifest uses ${record.artifactHash.algorithm}, observed ${observed.algorithm}`,
+    );
+  }
+  if (record.artifactHash.value.toLowerCase() !== observed.value.toLowerCase()) {
+    throw new Error(
+      `Artifact hash mismatch for "${record.name}": manifest pins ${record.artifactHash.value}, observed ${observed.value}`,
     );
   }
 }
 
 export function verifyAgainstPinnedSdk(
-  network: NetworkManifest,
+  deployment: NetworkDeployment,
   contractName: string,
-): string {
-  const record = resolveContract(network, contractName, { requiredOwnership: "first-party" });
-  if (!network.sdkNetwork || !record.sdkKey) {
-    throw new Error(`Contract "${contractName}" does not map to a pinned SDK deployment key`);
-  }
+  sdkNetwork: string,
+  sdkKey: string,
+): ContractRecord {
+  const record = resolveContract(deployment, contractName, { allowExternal: false });
 
   let sdkContracts: Record<string, string>;
-  switch (network.chain) {
-    case "stellar":
-      sdkContracts = getStellarDeployment(network.sdkNetwork).contracts;
-      break;
+  switch (deployment.chain) {
     case "evm":
-      sdkContracts = getEvmDeployment(network.sdkNetwork).contracts as Record<string, string>;
+      sdkContracts = getEvmDeployment(sdkNetwork).contracts as Record<string, string>;
+      break;
+    case "stellar":
+      sdkContracts = getStellarDeployment(sdkNetwork).contracts;
       break;
     case "solana":
-      sdkContracts = getSolanaDeployment(network.sdkNetwork).contracts;
+      sdkContracts = getSolanaDeployment(sdkNetwork).contracts;
       break;
     case "ckb":
-      sdkContracts = getCkbDeployment(network.sdkNetwork).contracts;
+      sdkContracts = getCkbDeployment(sdkNetwork).contracts;
       break;
   }
 
-  const sdkAddress = sdkContracts[record.sdkKey];
-  if (!sdkAddress) {
-    throw new Error(`Pinned SDK has no address for ${network.chain}/${record.sdkKey}`);
+  const sdkId = sdkContracts[sdkKey];
+  if (!sdkId) {
+    throw new Error(`Pinned SDK has no entry for ${deployment.chain}/${sdkNetwork}.${sdkKey}`);
   }
-  if (sdkAddress.toLowerCase() !== record.address.toLowerCase()) {
+  if (sdkId.toLowerCase() !== record.id.toLowerCase()) {
     throw new Error(
-      `SDK/manifest mismatch for "${contractName}": SDK=${sdkAddress}, manifest=${record.address}`,
+      `SDK/manifest mismatch for "${contractName}": SDK=${sdkId}, manifest=${record.id}`,
     );
   }
-  return record.address;
+  return record;
 }
