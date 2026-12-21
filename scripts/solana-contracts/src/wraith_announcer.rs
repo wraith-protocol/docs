@@ -1,7 +1,7 @@
 use crate::prelude::*;
 
-/// Pinned Solana program ID for `wraith-announcer` (matches `idl/wraith_announcer.json`).
-pub const PROGRAM_ID: &str = "WrthAnn111111111111111111111111111111111111";
+/// Pinned Solana program ID for `wraith-announcer` (matches upstream `declare_id!` and `idl/wraith_announcer.json`).
+pub const PROGRAM_ID: &str = "9Ko7TuXHpLUH1ZsZWQEpeA9Tv7hX325ooWk5SD7Y9nuq";
 
 pub fn announce(
     ctx: Context<Announce>,

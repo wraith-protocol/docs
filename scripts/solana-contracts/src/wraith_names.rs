@@ -1,7 +1,9 @@
 use crate::prelude::*;
 
-/// Pinned Solana program ID for `wraith-names` (matches `idl/wraith_names.json`).
-pub const PROGRAM_ID: &str = "WrthNam111111111111111111111111111111111111";
+/// Pinned Solana program ID for `wraith-names` (matches upstream `declare_id!` and `idl/wraith_names.json`).
+pub const PROGRAM_ID: &str = "4JrrQh5aK7iLvx6MgtEQk7K7X3SsWfTLxVJu1jXEwNjD";
+
+pub const MAX_NAME_LEN: usize = 32;
 
 #[rustfmt::skip]
 pub fn register(
@@ -32,8 +34,15 @@ pub fn resolve(ctx: Context<Resolve>) -> Result<[u8; 64]> {
 }
 
 #[derive(Accounts)]
+#[instruction(name: String)]
 pub struct Register<'info> {
-    #[account(mut)]
+    #[account(
+        init,
+        payer = owner,
+        space = 8 + 4 + MAX_NAME_LEN + 64 + 32 + 8,
+        seeds = [b"name", name.as_bytes()],
+        bump,
+    )]
     pub name_record: Account<'info, NameRecord>,
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -49,7 +58,7 @@ pub struct Update<'info> {
 
 #[derive(Accounts)]
 pub struct Release<'info> {
-    #[account(mut)]
+    #[account(mut, close = owner)]
     pub name_record: Account<'info, NameRecord>,
     #[account(mut)]
     pub owner: Signer<'info>,

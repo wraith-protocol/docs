@@ -1,7 +1,7 @@
 use crate::prelude::*;
 
-/// Pinned Solana program ID for `wraith-sender` (matches `idl/wraith_sender.json`).
-pub const PROGRAM_ID: &str = "WrthSnd111111111111111111111111111111111111";
+/// Pinned Solana program ID for `wraith-sender` (matches upstream `declare_id!` and `idl/wraith_sender.json`).
+pub const PROGRAM_ID: &str = "E6J7GBSTjKbYANWjfTo5HfnXZ4Tg3LAasN7NrvCwn5Dq";
 
 pub fn send_sol(
     ctx: Context<SendSol>,

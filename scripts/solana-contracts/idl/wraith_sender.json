@@ -1,5 +1,5 @@
 {
-  "address": "WrthSnd111111111111111111111111111111111111",
+  "address": "E6J7GBSTjKbYANWjfTo5HfnXZ4Tg3LAasN7NrvCwn5Dq",
   "metadata": {
     "name": "wraith_sender",
     "version": "0.1.0",
@@ -62,6 +62,27 @@
         { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
         { "name": "metadata", "type": "bytes" }
       ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AnnouncementEvent",
+      "discriminator": [250, 176, 42, 239, 60, 173, 54, 136]
+    }
+  ],
+  "types": [
+    {
+      "name": "AnnouncementEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "scheme_id", "type": "u32" },
+          { "name": "stealth_address", "type": "pubkey" },
+          { "name": "caller", "type": "pubkey" },
+          { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
+          { "name": "metadata", "type": "bytes" }
+        ]
+      }
     }
   ]
 }

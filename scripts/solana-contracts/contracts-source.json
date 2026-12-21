@@ -1,0 +1,19 @@
+{
+  "repository": "wraith-protocol/contracts",
+  "commit": "affc51c679856cfe67076b20826da00288e266e8",
+  "basePath": "solana",
+  "files": {
+    "Anchor.toml": {
+      "sha256": "117bfcfa7d5bf8830634ed6d7633fffb142b42a0c761bd8edb2fb1b37708ca83"
+    },
+    "programs/wraith-announcer/src/lib.rs": {
+      "sha256": "b51a74054abe34933be81d36ebf3a18139e7d57d94ed6033ca3ab163b66f55b3"
+    },
+    "programs/wraith-sender/src/lib.rs": {
+      "sha256": "2b964fcd2a137c377b2417ab15a6e7b0e83197cbc1f32749558b710ad600f104"
+    },
+    "programs/wraith-names/src/lib.rs": {
+      "sha256": "58424117a09d769c000f9f73e3ccc455af92a47454d54caa15d298f30f5d120c"
+    }
+  }
+}

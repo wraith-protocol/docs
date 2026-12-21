@@ -75,7 +75,34 @@ fn load_idl(json: &str) -> Idl {
     serde_json::from_str(json).expect("valid Anchor IDL JSON")
 }
 
-fn verify_idl_invariants(idl: &Idl, expected_name: &str, expected_program_id: &str) {
+fn extract_declare_id(source: &str) -> &str {
+    let prefix = "declare_id!(\"";
+    let start = source
+        .find(prefix)
+        .expect("upstream program source must contain declare_id!(\"...\")")
+        + prefix.len();
+    let end = source[start..]
+        .find("\");")
+        .expect("unterminated declare_id! macro");
+    &source[start..start + end]
+}
+
+fn verify_idl_invariants(
+    idl: &Idl,
+    expected_name: &str,
+    expected_program_id: &str,
+    upstream_source: &str,
+) {
+    let upstream_id = extract_declare_id(upstream_source);
+    assert_eq!(
+        expected_program_id, upstream_id,
+        "fixture PROGRAM_ID for {expected_name} must match upstream declare_id!"
+    );
+    let anchor_toml = include_str!("../upstream/Anchor.toml");
+    assert!(
+        anchor_toml.contains(&format!("{expected_name} = \"{upstream_id}\"")),
+        "upstream Anchor.toml must declare {expected_name} = \"{upstream_id}\""
+    );
     assert_eq!(idl.metadata.name, expected_name);
     assert_eq!(idl.address, expected_program_id);
     Pubkey::from_base58(&idl.address).expect("program ID must be a valid 32-byte base58 Pubkey");
@@ -111,7 +138,12 @@ fn verify_idl_invariants(idl: &Idl, expected_name: &str, expected_program_id: &s
 #[test]
 fn wraith_announcer_matches_idl() {
     let idl = load_idl(include_str!("../idl/wraith_announcer.json"));
-    verify_idl_invariants(&idl, "wraith_announcer", wraith_announcer::PROGRAM_ID);
+    verify_idl_invariants(
+        &idl,
+        "wraith_announcer",
+        wraith_announcer::PROGRAM_ID,
+        include_str!("../upstream/programs/wraith-announcer/src/lib.rs"),
+    );
 
     assert_eq!(idl.instructions.len(), 1);
     let announce = &idl.instructions[0];
@@ -163,7 +195,12 @@ fn wraith_announcer_matches_idl() {
 #[test]
 fn wraith_sender_matches_idl() {
     let idl = load_idl(include_str!("../idl/wraith_sender.json"));
-    verify_idl_invariants(&idl, "wraith_sender", wraith_sender::PROGRAM_ID);
+    verify_idl_invariants(
+        &idl,
+        "wraith_sender",
+        wraith_sender::PROGRAM_ID,
+        include_str!("../upstream/programs/wraith-sender/src/lib.rs"),
+    );
 
     assert_eq!(idl.instructions.len(), 2);
 
@@ -226,7 +263,12 @@ fn wraith_sender_matches_idl() {
 #[test]
 fn wraith_names_matches_idl() {
     let idl = load_idl(include_str!("../idl/wraith_names.json"));
-    verify_idl_invariants(&idl, "wraith_names", wraith_names::PROGRAM_ID);
+    verify_idl_invariants(
+        &idl,
+        "wraith_names",
+        wraith_names::PROGRAM_ID,
+        include_str!("../upstream/programs/wraith-names/src/lib.rs"),
+    );
 
     let ix_names: Vec<&str> = idl.instructions.iter().map(|ix| ix.name.as_str()).collect();
     assert_eq!(ix_names, vec!["register", "update", "release", "resolve"]);
