@@ -1,0 +1,9 @@
+// Vite and SolidStart apps get `import.meta.env` from `vite/client`. The docs
+// repo does not install Vite, so declare the one variable the Solid guide reads.
+interface ImportMetaEnv {
+  readonly VITE_WRAITH_API_KEY: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

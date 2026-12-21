@@ -18,6 +18,7 @@ npm install @wraith-protocol/sdk
 Put the framework-agnostic logic in a plain module so it is easy to unit test. `scan()` aborts any request that is still in flight before starting a new one, and `stop()` clears the interval and aborts the active request.
 
 ```ts
+// wraith.ts
 import { Wraith, type Payment, type WraithAgent } from "@wraith-protocol/sdk";
 
 export function createWraithClient(apiKey: string): Wraith {
@@ -87,7 +88,8 @@ export class PaymentReceiver {
 
 `onMount` runs only in the browser, so the receiver is never started during SSR. `onCleanup` runs when the owning scope is disposed, which stops the receiver and aborts any in-flight scan. Returning `stop` means the same code runs whether the component unmounts normally or Solid tears the scope down early.
 
-```ts no-check
+```ts
+// wraith-receiver.ts
 import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import { createWraithClient, PaymentReceiver } from "./wraith";
 import type { Payment } from "@wraith-protocol/sdk";
@@ -140,7 +142,8 @@ export function createPaymentReceiver(
 
 ## 3. Render the signal in a component
 
-```tsx no-check
+```tsx
+// PaymentList.tsx
 import { For, Show } from "solid-js";
 import { createPaymentReceiver } from "./wraith-receiver";
 
@@ -176,11 +179,12 @@ export function PaymentList(props: { apiKey: string; agentId: string }) {
 
 SolidStart renders components on the server. Two rules keep the composable safe:
 
-- **Never touch the client during setup.** Instantiate the `Wraith` client inside `onMount`, which Solid does not call on the server. If you create a client outside a component, guard it with `isServer` from `solid-js`.
+- **Never touch the client during setup.** Instantiate the `Wraith` client inside `onMount`, which Solid does not call on the server. If you create a client outside a component, guard it with `isServer` from `solid-js/web`.
 - **Start from a deterministic initial state.** `payments` starts as an empty array, so server markup and the first client render match and Solid does not warn about a hydration mismatch.
 
-```ts no-check
-import { isServer } from "solid-js";
+```ts
+// wraith-client.ts
+import { isServer } from "solid-js/web";
 import { createWraithClient } from "./wraith";
 
 export const wraith = isServer
