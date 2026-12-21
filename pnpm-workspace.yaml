@@ -10,6 +10,9 @@ overrides:
   "toml@<5.0.1": ">=5.0.1"
   # Lift uuid past the insecure randomness advisory via @solana/web3.js.
   "uuid@<11.1.1": "^11.1.1"
+  # Lift ws past the unbounded automatic pong DoS advisory (GHSA-37g9-w4hg-h9qr)
+  # via @wraith-protocol/sdk > viem and @solana/web3.js.
+  "ws@<8.23.0": ">=8.23.0"
 
 auditConfig:
   ignoreGhsas:
