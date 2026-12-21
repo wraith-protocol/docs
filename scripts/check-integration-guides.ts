@@ -1,15 +1,19 @@
 /**
  * check-integration-guides.ts
  *
- * Type-checks the framework integration guides (Svelte, Vue, Solid) against the
- * installed `@wraith-protocol/sdk`. The generic snippet checker
- * (scripts/check-snippets.ts) wraps every fence in `// @ts-nocheck`, so it only
- * catches syntax errors. These guides document the receive/scan flow call by
- * call, so a drifting SDK signature should fail the build, not ship.
+ * Type-checks the framework and federation integration guides (Svelte, Vue,
+ * Solid, Stellar federation) against the installed `@wraith-protocol/sdk`,
+ * `@stellar/stellar-sdk`, and `react` / `@types/react`. The generic snippet
+ * checker (scripts/check-snippets.ts) wraps every fence in `// @ts-nocheck`,
+ * so it only catches syntax errors. These guides document implementation flows
+ * call by call, so a drifting SDK signature or React API mismatch should fail
+ * the build, not ship.
  *
- * Every `ts`/`typescript` fence in a guide is compiled unless it is marked
- * `no-check` (framework glue that imports packages the docs repo does not
- * install). Each fence becomes its own module, so fences may repeat imports.
+ * Every checked fence in a guide is compiled unless it is marked `no-check`
+ * (framework glue or clearly-labeled pseudocode that imports packages the docs
+ * repo does not install). Named module fences (starting with `// <name>.ts`
+ * or `// <name>.tsx`) keep their module filename so sibling fences and fixtures
+ * can import them directly.
  *
  * CI installs the published `@wraith-protocol/sdk` tarball before running the
  * Snippet checks workflow, so this validates the guides against the exact
@@ -25,15 +29,22 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-const repoRoot = process.cwd();
+type GuideConfig = {
+  file: string;
+  languages: Set<string>;
+  fixtures?: string[];
+};
 
-const guides = [
-  "guides/integrations/svelte.mdx",
-  "guides/integrations/vue.mdx",
-  "guides/integrations/solid.mdx",
+const guideConfigs: GuideConfig[] = [
+  { file: "guides/integrations/svelte.mdx", languages: new Set(["ts", "typescript"]) },
+  { file: "guides/integrations/vue.mdx", languages: new Set(["ts", "typescript"]) },
+  { file: "guides/integrations/solid.mdx", languages: new Set(["ts", "typescript"]) },
+  {
+    file: "guides/stellar-federation.mdx",
+    languages: new Set(["ts", "typescript", "tsx"]),
+    fixtures: ["scripts/fixtures/stellar-federation/react-wrapper.tsx"],
+  },
 ];
-
-const checkableLanguages = new Set(["ts", "typescript"]);
 
 type Fence = {
   lang: string;
@@ -45,51 +56,98 @@ type Fence = {
 
 type Module = {
   name: string;
-  /** Repo-relative guide this module was generated from. */
+  /** Repo-relative guide or fixture this module was generated from. */
   file: string;
-  /** 1-based MDX line of the fence's opening delimiter. */
-  fenceLine: number;
+  /** 1-based MDX line of the fence's opening delimiter, or null for fixture files. */
+  fenceLine: number | null;
   source: string;
-  /** Number of source lines inside the fence. */
+  /** Number of source lines inside the fence or fixture. */
   lines: number;
 };
 
-async function main() {
-  const modules: Module[] = [];
-  const errors: string[] = [];
+export type CheckIntegrationGuidesOptions = {
+  repoRoot?: string;
+  nodeModulesDir?: string;
+};
 
-  for (const [fileIndex, file] of guides.entries()) {
-    const markdown = await readFile(path.join(repoRoot, file), "utf8");
+export type CheckIntegrationGuidesResult = {
+  guidesChecked: number;
+  fencesCompiled: number;
+};
+
+export async function checkIntegrationGuides(
+  options: CheckIntegrationGuidesOptions = {},
+): Promise<CheckIntegrationGuidesResult> {
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const nodeModulesDir = options.nodeModulesDir ?? path.join(repoRoot, "node_modules");
+
+  const modules: Module[] = [];
+  const usedNames = new Set<string>();
+  const errors: string[] = [];
+  let fenceCount = 0;
+
+  for (const [fileIndex, guide] of guideConfigs.entries()) {
+    const markdown = await readFile(path.join(repoRoot, guide.file), "utf8");
     const fences = parseFences(markdown).filter(
-      (fence) => checkableLanguages.has(fence.lang) && !/\bno-check\b/.test(fence.attrs),
+      (fence) => guide.languages.has(fence.lang) && !/\bno-check\b/.test(fence.attrs),
     );
 
     if (fences.length === 0) {
       errors.push(
-        `${file}: no checked TypeScript fences. Add the SDK-facing code without a \`no-check\` marker.`,
+        `${guide.file}: no checked TypeScript/TSX fences. Add the SDK-facing code without a \`no-check\` marker.`,
       );
       continue;
     }
 
     fences.forEach((fence, fenceIndex) => {
-      const name = `guide-${fileIndex}-${fenceIndex}.ts`;
       const body = fence.code.replace(/\s+$/, "");
+      const firstLine = body.split("\n")[0]?.trim() ?? "";
+      const namedMatch = /^\/\/\s*([A-Za-z0-9._-]+\.(?:ts|tsx))$/.exec(firstLine);
+      const ext = fence.lang === "tsx" ? "tsx" : "ts";
+      const name = namedMatch ? namedMatch[1] : `guide-${fileIndex}-${fenceIndex}.${ext}`;
+
+      if (usedNames.has(name)) {
+        errors.push(`${guide.file}:${fence.line}: duplicate module name '${name}'.`);
+        return;
+      }
+      usedNames.add(name);
+      fenceCount += 1;
+
       modules.push({
         name,
-        file,
+        file: guide.file,
         fenceLine: fence.line,
-        source: `// ${file}:${fence.line}\n${body}\nexport {};\n`,
+        source: `// ${guide.file}:${fence.line}\n${body}\nexport {};\n`,
         lines: body.split("\n").length,
       });
     });
+
+    for (const fixtureRel of guide.fixtures ?? []) {
+      const fixtureSource = await readFile(path.join(repoRoot, fixtureRel), "utf8");
+      const name = path.basename(fixtureRel);
+      if (usedNames.has(name)) {
+        errors.push(`${fixtureRel}: duplicate module name '${name}'.`);
+        continue;
+      }
+      usedNames.add(name);
+      modules.push({
+        name,
+        file: fixtureRel,
+        fenceLine: null,
+        source: fixtureSource,
+        lines: fixtureSource.split("\n").length,
+      });
+    }
   }
 
-  if (errors.length > 0) fail(errors);
+  if (errors.length > 0) {
+    throw new Error(`Integration guide check failed:\n\n${errors.join("\n\n")}`);
+  }
 
   const tmp = await mkdtemp(path.join(tmpdir(), "wraith-integration-guides-"));
   try {
     await writeFile(path.join(tmp, "package.json"), JSON.stringify({ type: "module" }), "utf8");
-    await symlink(path.join(repoRoot, "node_modules"), path.join(tmp, "node_modules"), "dir");
+    await symlink(nodeModulesDir, path.join(tmp, "node_modules"), "dir");
     await writeFile(
       path.join(tmp, "tsconfig.json"),
       JSON.stringify(createTsConfig(modules.map((module) => module.name)), null, 2),
@@ -99,7 +157,7 @@ async function main() {
       await writeFile(path.join(tmp, module.name), module.source, "utf8");
     }
 
-    const tsc = path.join(repoRoot, "node_modules", "typescript", "bin", "tsc");
+    const tsc = path.join(nodeModulesDir, "typescript", "bin", "tsc");
     const result = await run(
       process.execPath,
       [tsc, "--project", "tsconfig.json", "--pretty", "false"],
@@ -107,16 +165,26 @@ async function main() {
     );
 
     if (result.exitCode !== 0) {
-      fail([`Type check failed:\n\n${mapLocations(result.output.trim(), modules)}`]);
+      throw new Error(
+        `Integration guide check failed:\n\nType check failed:\n\n${mapLocations(result.output.trim(), modules)}`,
+      );
     }
   } finally {
     await rm(tmp, { force: true, recursive: true });
   }
 
+  return {
+    guidesChecked: guideConfigs.length,
+    fencesCompiled: fenceCount,
+  };
+}
+
+async function main() {
+  const result = await checkIntegrationGuides();
   console.log(
     [
-      `Guides checked : ${guides.length}`,
-      `Fences compiled: ${modules.length}`,
+      `Guides checked : ${result.guidesChecked}`,
+      `Fences compiled: ${result.fencesCompiled}`,
       `SDK            : @wraith-protocol/sdk`,
       "",
       "Integration guide check passed.",
@@ -153,8 +221,9 @@ function createTsConfig(files: string[]) {
   return {
     compilerOptions: {
       target: "ES2022",
-      module: "NodeNext",
-      moduleResolution: "NodeNext",
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      jsx: "react-jsx",
       lib: ["ES2022", "DOM"],
       types: ["node"],
       strict: true,
@@ -166,18 +235,24 @@ function createTsConfig(files: string[]) {
   };
 }
 
-/** Rewrites `guide-0-1.ts(12,5)` to the MDX location that produced the line. */
+/** Rewrites `guide-0-1.ts(12,5)` or `PaymentForm.tsx(12,5)` to the MDX/fixture location. */
 function mapLocations(text: string, modules: Module[]) {
   const byName = new Map(modules.map((module) => [module.name, module]));
 
-  return text.replace(/(guide-\d+-\d+\.ts)\((\d+),(\d+)\)/g, (_, name: string, line, column) => {
-    const module = byName.get(name);
-    if (!module) return `${name}(${line},${column})`;
-    const generated = Number(line);
-    // Generated line 1 is the source-mapping comment; source line 1 is fenceLine + 1.
-    const mdxLine = module.fenceLine + (generated - 1);
-    return `${module.file}:${mdxLine}:${column}`;
-  });
+  return text.replace(
+    /([A-Za-z0-9._-]+\.(?:ts|tsx))\((\d+),(\d+)\)/g,
+    (_, name: string, line, column) => {
+      const module = byName.get(name);
+      if (!module) return `${name}(${line},${column})`;
+      const generated = Number(line);
+      if (module.fenceLine === null) {
+        return `${module.file}:${generated}:${column}`;
+      }
+      // Generated line 1 is the source-mapping comment; source line 1 is fenceLine + 1.
+      const mdxLine = module.fenceLine + (generated - 1);
+      return `${module.file}:${mdxLine}:${column}`;
+    },
+  );
 }
 
 function run(command: string, args: string[], cwd: string) {
@@ -197,12 +272,9 @@ function run(command: string, args: string[], cwd: string) {
   });
 }
 
-function fail(errors: string[]): never {
-  console.error(`Integration guide check failed:\n\n${errors.join("\n\n")}`);
-  process.exit(1);
+if (process.argv[1]?.endsWith("check-integration-guides.ts")) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
 }
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});

@@ -78,6 +78,9 @@ jobs:
       - name: Check integration guides
         run: pnpm run check:integration-guides
 
+      - name: Test integration guides
+        run: pnpm run test:integration-guides
+
       - name: Check placeholders
         run: pnpm run check:placeholders
 

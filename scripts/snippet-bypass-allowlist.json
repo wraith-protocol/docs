@@ -353,41 +353,9 @@
   },
   {
     "file": "guides/stellar-federation.mdx",
-    "line": 415,
+    "line": 447,
     "category": "pseudocode",
-    "reason": "Illustrative catch block fragment for NO_FEDERATION_SERVER error",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/stellar-federation.mdx",
-    "line": 427,
-    "category": "pseudocode",
-    "reason": "Illustrative catch block fragment for NOT_FOUND error",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/stellar-federation.mdx",
-    "line": 441,
-    "category": "pseudocode",
-    "reason": "Illustrative catch block fragment for MALFORMED_RESPONSE error",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/stellar-federation.mdx",
-    "line": 455,
-    "category": "pseudocode",
-    "reason": "Illustrative catch block fragment for TIMEOUT error",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "guides/stellar-federation.mdx",
-    "line": 510,
-    "category": "pseudocode",
-    "reason": "Illustrative JSX form input element snippet for federation address UI",
+    "reason": "Illustrative RedisFederationCache pseudocode importing uninstalled redis client",
     "owner": "@truthixify",
     "expires": "2027-11-20"
   },

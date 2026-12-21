@@ -119,37 +119,50 @@ For simple use cases (one account, many usernames with memos), a single serverle
 
 ```typescript
 // GET /federation?q=alice*example.com&type=name
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const q = url.searchParams.get("q") ?? "";
-  const type = url.searchParams.get("type");
+export interface FederationUser {
+  stellarPublicKey: string;
+  memoType?: "text" | "id" | "hash";
+  memo?: string;
+}
 
-  if (type !== "name") {
-    return Response.json({ code: "not_found", detail: "Only type=name is supported" }, { status: 404 });
-  }
+export function createFederationHandler(
+  findUser: (username: string) => Promise<FederationUser | null>,
+) {
+  return async function GET(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const q = url.searchParams.get("q") ?? "";
+    const type = url.searchParams.get("type");
 
-  // Parse "alice" from "alice*example.com"
-  const username = q.split("*")[0]?.toLowerCase();
-  const user = await db.users.findUnique({ where: { federationName: username } });
-
-  if (!user) {
-    return Response.json({ code: "not_found", detail: "Account not found" }, { status: 404 });
-  }
-
-  return Response.json(
-    {
-      stellar_address: q,
-      account_id: user.stellarPublicKey,   // or stealth meta-address
-      ...(user.memoType && { memo_type: user.memoType }),
-      ...(user.memo && { memo: user.memo }),
-    },
-    {
-      headers: {
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*",  // required — wallets call cross-origin
-      },
+    if (type !== "name") {
+      return Response.json(
+        { code: "not_found", detail: "Only type=name is supported" },
+        { status: 404 },
+      );
     }
-  );
+
+    // Parse "alice" from "alice*example.com"
+    const username = q.split("*")[0]?.toLowerCase() ?? "";
+    const user = await findUser(username);
+
+    if (!user) {
+      return Response.json({ code: "not_found", detail: "Account not found" }, { status: 404 });
+    }
+
+    return Response.json(
+      {
+        stellar_address: q,
+        account_id: user.stellarPublicKey, // or stealth meta-address
+        ...(user.memoType && { memo_type: user.memoType }),
+        ...(user.memo && { memo: user.memo }),
+      },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*", // required — wallets call cross-origin
+        },
+      },
+    );
+  };
 }
 ```
 
@@ -169,48 +182,106 @@ Services like [fed.network](https://www.fed.network/) host federation for you. R
 
 The SDK ships a `resolveStellarFederation()` helper in `@wraith-protocol/sdk/chains/stellar`. It handles the full two-step resolution (stellar.toml fetch → federation GET) with timeout, validation, and error normalisation.
 
-> **Status:** This helper ships in the next SDK release. See the [SDK wave issue](#sdk-wave-tracking) at the bottom of this page for tracking.
+> **Status:** `@wraith-protocol/sdk/chains/stellar` does not yet ship a built-in `resolveStellarFederation()` export (tracked in [SDK wave issue](#sdk-wave-tracking) below). Until it ships, define the typed `federation.ts` helper below on top of `@stellar/stellar-sdk`'s `Federation.Server.resolve()` and pair it with `@wraith-protocol/sdk` and `@wraith-protocol/sdk/chains/stellar`.
 
-### Import
-
-```typescript
-import {
-  resolveStellarFederation,
-  type FederationRecord,
-  type FederationError,
-} from "@wraith-protocol/sdk/chains/stellar";
-```
-
-### Types
+### Helper module (`federation.ts`)
 
 ```typescript
-interface FederationRecord {
-  federationAddress: string;    // "alice*example.com"
-  accountId: string;            // "GABC..." — resolved G... public key
+// federation.ts
+import { Federation } from "@stellar/stellar-sdk";
+
+export interface FederationRecord {
+  federationAddress: string; // "alice*example.com"
+  accountId: string;         // "GABC..." — resolved G... public key or st:xlm:... meta-address
   memoType?: "text" | "id" | "hash";
   memoValue?: string;
 }
 
-type FederationErrorCode =
-  | "NOT_FOUND"           // federation server returned 404 / unknown address
-  | "DNS_FAILURE"         // could not fetch stellar.toml
-  | "NO_FEDERATION_SERVER"// stellar.toml exists but has no FEDERATION_SERVER field
-  | "INVALID_TOML"        // stellar.toml is malformed
-  | "MALFORMED_RESPONSE"  // federation server response is missing required fields
-  | "TIMEOUT"             // request exceeded the timeout threshold
-  | "NETWORK_ERROR";      // fetch failed for any other reason
+export type FederationErrorCode =
+  | "NOT_FOUND"            // federation server returned 404 / unknown address
+  | "DNS_FAILURE"          // could not fetch stellar.toml
+  | "NO_FEDERATION_SERVER" // stellar.toml exists but has no FEDERATION_SERVER field
+  | "INVALID_TOML"         // stellar.toml is malformed
+  | "MALFORMED_RESPONSE"   // federation server response is missing required fields
+  | "TIMEOUT"              // request exceeded the timeout threshold
+  | "NETWORK_ERROR";       // fetch failed for any other reason
 
-interface FederationError {
-  code: FederationErrorCode;
-  message: string;
-  cause?: unknown;
+export class FederationError extends Error {
+  readonly code: FederationErrorCode;
+  override readonly cause?: unknown;
+
+  constructor(code: FederationErrorCode, message: string, cause?: unknown) {
+    super(message);
+    this.name = "FederationError";
+    this.code = code;
+    this.cause = cause;
+  }
+}
+
+export interface FederationCache {
+  get(key: string): Promise<FederationRecord | undefined>;
+  set(key: string, record: FederationRecord, ttlMs: number): Promise<void>;
+}
+
+export interface ResolveFederationOptions {
+  timeoutMs?: number;
+  cache?: FederationCache;
+  ttlMs?: number;
+}
+
+export async function resolveStellarFederation(
+  address: string,
+  options: ResolveFederationOptions = {},
+): Promise<FederationRecord> {
+  const cached = await options.cache?.get(address);
+  if (cached) return cached;
+
+  try {
+    const raw = await Federation.Server.resolve(address, {
+      timeout: options.timeoutMs ?? 5000,
+    });
+
+    const memoType =
+      raw.memo_type === "text" || raw.memo_type === "id" || raw.memo_type === "hash"
+        ? raw.memo_type
+        : undefined;
+
+    const record: FederationRecord = {
+      federationAddress: address,
+      accountId: raw.account_id,
+      ...(memoType ? { memoType } : {}),
+      ...(raw.memo !== undefined ? { memoValue: String(raw.memo) } : {}),
+    };
+
+    if (options.cache) {
+      await options.cache.set(address, record, options.ttlMs ?? 3_600_000);
+    }
+
+    return record;
+  } catch (err) {
+    if (err instanceof FederationError) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    const lower = message.toLowerCase();
+    const code: FederationErrorCode = lower.includes("timeout")
+      ? "TIMEOUT"
+      : lower.includes("not found") || lower.includes("404")
+        ? "NOT_FOUND"
+        : lower.includes("stellar.toml")
+          ? "DNS_FAILURE"
+          : "NETWORK_ERROR";
+    throw new FederationError(code, message, err);
+  }
 }
 ```
 
 ### `resolveStellarFederation(address, options?)`
 
 ```typescript
-const result = await resolveStellarFederation("alice*example.com");
+import { resolveStellarFederation } from "./federation";
+
+export async function example() {
+  return resolveStellarFederation("alice*example.com");
+}
 ```
 
 **Parameters:**
@@ -220,7 +291,7 @@ const result = await resolveStellarFederation("alice*example.com");
 | `address` | `string` | — | Federation address to resolve, e.g. `alice*example.com` |
 | `options.timeoutMs` | `number` | `5000` | Request timeout in milliseconds |
 | `options.cache` | `FederationCache` | `undefined` | Optional cache implementation (see below) |
-| `options.fetchToml` | `function` | `fetch` | Override the stellar.toml fetch (useful for testing) |
+| `options.ttlMs` | `number` | `3600000` | Cache entry TTL in milliseconds |
 
 **Returns:** `Promise<FederationRecord>`
 
@@ -229,17 +300,20 @@ Throws a `FederationError` on any failure.
 ### Basic usage
 
 ```typescript
-import { resolveStellarFederation } from "@wraith-protocol/sdk/chains/stellar";
+import { FederationError, resolveStellarFederation } from "./federation";
 
-try {
-  const record = await resolveStellarFederation("alice*example.com");
+export async function lookupAlice() {
+  try {
+    const record = await resolveStellarFederation("alice*example.com");
 
-  console.log(record.accountId);    // "GABC...XYZ" — use as payment destination
-  console.log(record.memoType);     // "text" | "id" | "hash" | undefined
-  console.log(record.memoValue);    // "invoice-4821" | undefined
-} catch (err) {
-  // err is FederationError
-  console.error(err.code, err.message);
+    console.log(record.accountId);  // "GABC...XYZ" — use as payment destination
+    console.log(record.memoType);   // "text" | "id" | "hash" | undefined
+    console.log(record.memoValue);  // "invoice-4821" | undefined
+  } catch (err) {
+    if (err instanceof FederationError) {
+      console.error(err.code, err.message);
+    }
+  }
 }
 ```
 
@@ -249,52 +323,65 @@ After resolving, pass the `accountId` to `generateStealthAddress()` if you're bu
 
 ```typescript
 import {
-  resolveStellarFederation,
+  META_ADDRESS_PREFIX,
   decodeStealthMetaAddress,
   generateStealthAddress,
 } from "@wraith-protocol/sdk/chains/stellar";
+import { resolveStellarFederation } from "./federation";
 
-// The federation server returns a stealth meta-address in account_id
-const record = await resolveStellarFederation("alice*example.com");
+export async function resolveForStealthPayment() {
+  // The federation server returns a stealth meta-address in account_id
+  const record = await resolveStellarFederation("alice*example.com");
 
-// Detect whether the resolved address is a stealth meta-address or a plain G... key
-if (record.accountId.startsWith("st:xlm:")) {
-  // Privacy path — send via stealth address
-  const { spendingPubKey, viewingPubKey } = decodeStealthMetaAddress(record.accountId);
-  const stealth = generateStealthAddress(spendingPubKey, viewingPubKey);
-  // Send to stealth.stealthAddress + call announcer contract
-} else {
+  // Detect whether the resolved address is a stealth meta-address or a plain G... key
+  if (record.accountId.startsWith(META_ADDRESS_PREFIX)) {
+    // Privacy path — send via stealth address
+    const { spendingPubKey, viewingPubKey } = decodeStealthMetaAddress(record.accountId);
+    const stealth = generateStealthAddress(spendingPubKey, viewingPubKey);
+    return stealth.stealthAddress;
+  }
+
   // Plain path — send directly to record.accountId
   // Include record.memoType / record.memoValue if present
+  return record.accountId;
 }
 ```
 
 ### With the managed agent
 
 ```typescript
-import { Wraith, Chain } from "@wraith-protocol/sdk";
-import { resolveStellarFederation } from "@wraith-protocol/sdk/chains/stellar";
+import { Wraith } from "@wraith-protocol/sdk";
+import { resolveStellarFederation } from "./federation";
 
-const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
-const agent = wraith.agent(process.env.AGENT_ID!);
+export async function sendWithManagedAgent() {
+  const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
+  const agent = wraith.agent(process.env.AGENT_ID!);
 
-// Resolve first, then instruct the agent with the concrete address
-const record = await resolveStellarFederation("alice*example.com");
+  // Resolve first, then instruct the agent with the concrete address
+  const record = await resolveStellarFederation("alice*example.com");
 
-const res = await agent.chat(
-  `send 100 USDC to ${record.accountId} on stellar` +
-  (record.memoValue ? ` with memo ${record.memoValue}` : "")
-);
-console.log(res.response);
+  const res = await agent.chat(
+    `send 100 USDC to ${record.accountId} on stellar` +
+      (record.memoValue ? ` with memo ${record.memoValue}` : ""),
+  );
+  console.log(res.response);
+}
 ```
 
 Or let the agent resolve it directly — the agent supports federation addresses in chat:
 
 ```typescript
-// The agent resolves alice*example.com automatically
-const res = await agent.chat("send 100 USDC to alice*example.com on stellar");
-console.log(res.response);
-// "Payment sent — 100 USDC to alice*example.com (resolved to GABC...XYZ) on Stellar."
+import { Wraith } from "@wraith-protocol/sdk";
+
+export async function sendDirectWithAgent() {
+  const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
+  const agent = wraith.agent(process.env.AGENT_ID!);
+
+  // The agent resolves alice*example.com automatically
+  const res = await agent.chat("send 100 USDC to alice*example.com on stellar");
+  console.log(res.response);
+  // "Payment sent — 100 USDC to alice*example.com (resolved to GABC...XYZ) on Stellar."
+}
 ```
 
 ---
@@ -307,8 +394,10 @@ Federation resolution makes two HTTP requests (stellar.toml + federation GET) fo
 
 `resolveStellarFederation()` accepts a `cache` option conforming to a simple interface:
 
-```tsx
-interface FederationCache {
+```typescript
+import type { FederationRecord } from "./federation";
+
+export interface FederationCache {
   get(key: string): Promise<FederationRecord | undefined>;
   set(key: string, record: FederationRecord, ttlMs: number): Promise<void>;
 }
@@ -317,12 +406,16 @@ interface FederationCache {
 ### In-memory cache (single process)
 
 ```typescript
-import { resolveStellarFederation, type FederationRecord } from "@wraith-protocol/sdk/chains/stellar";
+import {
+  resolveStellarFederation,
+  type FederationCache,
+  type FederationRecord,
+} from "./federation";
 
-class MemoryFederationCache {
+export class MemoryFederationCache implements FederationCache {
   private store = new Map<string, { record: FederationRecord; expiresAt: number }>();
 
-  async get(key: string) {
+  async get(key: string): Promise<FederationRecord | undefined> {
     const entry = this.store.get(key);
     if (!entry || Date.now() > entry.expiresAt) {
       this.store.delete(key);
@@ -331,26 +424,36 @@ class MemoryFederationCache {
     return entry.record;
   }
 
-  async set(key: string, record: FederationRecord, ttlMs: number) {
+  async set(key: string, record: FederationRecord, ttlMs: number): Promise<void> {
     this.store.set(key, { record, expiresAt: Date.now() + ttlMs });
   }
 }
 
-const cache = new MemoryFederationCache();
+export async function lookupWithMemoryCache() {
+  const cache = new MemoryFederationCache();
 
-const record = await resolveStellarFederation("alice*example.com", {
-  cache,
-  // stellar.toml is stable — cache for 24 hours
-  // federation records can change — default TTL is 1 hour
-});
+  return resolveStellarFederation("alice*example.com", {
+    cache,
+    // stellar.toml is stable — cache for 24 hours
+    // federation records can change — default TTL is 1 hour
+  });
+}
 ```
 
 ### Redis cache (multi-process / serverless)
 
-```typescript
-import { createClient } from "redis";
+> **Pseudocode:** Illustrative adapter for the optional `redis` package, which is not installed in the docs workspace.
 
-class RedisFederationCache {
+```typescript no-check
+// Pseudocode — requires installing the external "redis" package
+import { createClient } from "redis";
+import {
+  resolveStellarFederation,
+  type FederationCache,
+  type FederationRecord,
+} from "./federation";
+
+class RedisFederationCache implements FederationCache {
   private client = createClient({ url: process.env.REDIS_URL });
 
   constructor() {
@@ -397,11 +500,15 @@ Every step of federation resolution can fail. Handle each case gracefully.
 The `/.well-known/stellar.toml` file can't be fetched — domain is misconfigured, HTTPS cert is invalid, or the file simply doesn't exist.
 
 ```typescript
-try {
-  await resolveStellarFederation("alice*notadomain.invalid");
-} catch (err) {
-  if (err.code === "DNS_FAILURE") {
-    // Show: "Could not reach federation server for notadomain.invalid"
+import { FederationError, resolveStellarFederation } from "./federation";
+
+export async function handleDnsFailure() {
+  try {
+    await resolveStellarFederation("alice*notadomain.invalid");
+  } catch (err) {
+    if (err instanceof FederationError && err.code === "DNS_FAILURE") {
+      // Show: "Could not reach federation server for notadomain.invalid"
+    }
   }
 }
 ```
@@ -412,10 +519,16 @@ try {
 
 The domain has a `stellar.toml` but hasn't configured federation.
 
-```typescript no-check
-} catch (err) {
-  if (err.code === "NO_FEDERATION_SERVER") {
-    // Show: "example.com doesn't support federation addresses"
+```typescript
+import { FederationError, resolveStellarFederation } from "./federation";
+
+export async function handleMissingServer() {
+  try {
+    await resolveStellarFederation("alice*example.com");
+  } catch (err) {
+    if (err instanceof FederationError && err.code === "NO_FEDERATION_SERVER") {
+      // Show: "example.com doesn't support federation addresses"
+    }
   }
 }
 ```
@@ -424,10 +537,16 @@ The domain has a `stellar.toml` but hasn't configured federation.
 
 The federation server responded but doesn't know this username.
 
-```typescript no-check
-} catch (err) {
-  if (err.code === "NOT_FOUND") {
-    // Show: "alice*example.com was not found"
+```typescript
+import { FederationError, resolveStellarFederation } from "./federation";
+
+export async function handleNotFound() {
+  try {
+    await resolveStellarFederation("alice*example.com");
+  } catch (err) {
+    if (err instanceof FederationError && err.code === "NOT_FOUND") {
+      // Show: "alice*example.com was not found"
+    }
   }
 }
 ```
@@ -438,12 +557,18 @@ This is the most common failure in payment UIs. Display it inline, next to the i
 
 The federation server is reachable but returns a response missing `account_id`, or returns invalid JSON.
 
-```typescript no-check
-} catch (err) {
-  if (err.code === "MALFORMED_RESPONSE") {
-    // Show: "example.com's federation server returned an unexpected response"
-    // Log err.cause for debugging
-    console.error(err.cause);
+```typescript
+import { FederationError, resolveStellarFederation } from "./federation";
+
+export async function handleMalformedResponse() {
+  try {
+    await resolveStellarFederation("alice*example.com");
+  } catch (err) {
+    if (err instanceof FederationError && err.code === "MALFORMED_RESPONSE") {
+      // Show: "example.com's federation server returned an unexpected response"
+      // Log err.cause for debugging
+      console.error(err.cause);
+    }
   }
 }
 ```
@@ -452,10 +577,16 @@ The federation server is reachable but returns a response missing `account_id`, 
 
 The federation server is too slow. Default timeout is 5 seconds; adjust with `options.timeoutMs`.
 
-```typescript no-check
-} catch (err) {
-  if (err.code === "TIMEOUT") {
-    // Show: "The federation server took too long to respond. Try again."
+```typescript
+import { FederationError, resolveStellarFederation } from "./federation";
+
+export async function handleTimeout() {
+  try {
+    await resolveStellarFederation("alice*example.com", { timeoutMs: 3000 });
+  } catch (err) {
+    if (err instanceof FederationError && err.code === "TIMEOUT") {
+      // Show: "The federation server took too long to respond. Try again."
+    }
   }
 }
 ```
@@ -465,12 +596,9 @@ For payment UIs, 3 seconds is a better timeout — users abandon flows that feel
 ### Complete error handler
 
 ```typescript
-import {
-  resolveStellarFederation,
-  type FederationError,
-} from "@wraith-protocol/sdk/chains/stellar";
+import { FederationError, resolveStellarFederation } from "./federation";
 
-function userMessage(err: FederationError, address: string): string {
+export function userMessage(err: FederationError, address: string): string {
   const domain = address.split("*")[1] ?? address;
   switch (err.code) {
     case "NOT_FOUND":
@@ -490,12 +618,21 @@ function userMessage(err: FederationError, address: string): string {
   }
 }
 
-try {
-  const record = await resolveStellarFederation(address, { timeoutMs: 3000 });
-  // proceed with record.accountId
-} catch (err) {
-  const msg = userMessage(err as FederationError, address);
-  setError(msg); // your UI state setter
+export async function resolveWithUserError(
+  address: string,
+  setError: (message: string) => void,
+) {
+  try {
+    const record = await resolveStellarFederation(address, { timeoutMs: 3000 });
+    return record;
+  } catch (err) {
+    if (err instanceof FederationError) {
+      setError(userMessage(err, address));
+    } else {
+      setError("Something went wrong resolving this address. Try again.");
+    }
+    return null;
+  }
 }
 ```
 
@@ -507,16 +644,22 @@ try {
 
 When your payment form accepts a Stellar destination, hint that federation addresses work:
 
-```tsx no-check
-// React example
-<input
-  type="text"
-  placeholder="G... address or alice*example.com"
-  aria-label="Recipient Stellar address or federation address"
-/>
-<p className="hint">
-  You can use a federation address like <code>alice*example.com</code>
-</p>
+```tsx
+// RecipientAddressHint.tsx
+export function RecipientAddressHint() {
+  return (
+    <>
+      <input
+        type="text"
+        placeholder="G... address or alice*example.com"
+        aria-label="Recipient Stellar address or federation address"
+      />
+      <p className="hint">
+        You can use a federation address like <code>alice*example.com</code>
+      </p>
+    </>
+  );
+}
 ```
 
 The hint text matches what SDF-ecosystem wallets use, so users who know federation will immediately recognise it.
@@ -526,8 +669,9 @@ The hint text matches what SDF-ecosystem wallets use, so users who know federati
 Don't resolve on every keystroke — wait until the user pauses typing. A federation address is valid when it contains exactly one `*` and a plausible domain.
 
 ```typescript
+// validation.ts
 // Detect if the input looks like a federation address before attempting resolution
-function isFederationAddress(input: string): boolean {
+export function isFederationAddress(input: string): boolean {
   const parts = input.split("*");
   if (parts.length !== 2) return false;
   const [name, domain] = parts;
@@ -539,43 +683,66 @@ function isFederationAddress(input: string): boolean {
   );
 }
 
-function isStellarAddress(input: string): boolean {
+export function isStellarAddress(input: string): boolean {
   return /^G[A-Z2-7]{55}$/.test(input.trim());
 }
 ```
 
 ```tsx
-// React + debounce
+// PaymentForm.tsx
 import { useDeferredValue, useEffect, useState } from "react";
+import {
+  FederationError,
+  resolveStellarFederation,
+  type FederationRecord,
+} from "./federation";
+import { isFederationAddress } from "./validation";
 
-function PaymentForm() {
+function formatFederationError(err: unknown, address: string): string {
+  if (err instanceof FederationError) {
+    return `${err.code}: ${err.message}`;
+  }
+  return `Couldn't resolve ${address}. Try again.`;
+}
+
+export function PaymentForm() {
   const [input, setInput] = useState("");
   const [resolved, setResolved] = useState<FederationRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const deferred = useDeferredValue(input);  // built-in React debounce
+  const deferred = useDeferredValue(input); // built-in React debounce
 
   useEffect(() => {
     if (!isFederationAddress(deferred)) {
       setResolved(null);
       setError(null);
+      setLoading(false);
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     setError(null);
 
     resolveStellarFederation(deferred, { timeoutMs: 3000 })
       .then((record) => {
+        if (cancelled) return;
         setResolved(record);
         setError(null);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
+        if (cancelled) return;
         setResolved(null);
-        setError(userMessage(err, deferred));
+        setError(formatFederationError(err, deferred));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [deferred]);
 
   return (
@@ -615,13 +782,22 @@ If the federation server returns a stealth meta-address (`st:xlm:...`), display 
 When the federation record includes a memo, surface it prominently — exchange deposits will fail silently if the memo is omitted:
 
 ```tsx
-{resolved?.memoValue && (
-  <div className="memo-notice" role="alert">
-    <strong>Important:</strong> This address requires a{" "}
-    {resolved.memoType === "id" ? "numeric" : "text"} memo:{" "}
-    <code>{resolved.memoValue}</code>
-  </div>
-)}
+// MemoNotice.tsx
+import type { FederationRecord } from "./federation";
+
+export function MemoNotice({ resolved }: { resolved: FederationRecord | null }) {
+  if (!resolved?.memoValue) {
+    return null;
+  }
+
+  return (
+    <div className="memo-notice" role="alert">
+      <strong>Important:</strong> This address requires a{" "}
+      {resolved.memoType === "id" ? "numeric" : "text"} memo:{" "}
+      <code>{resolved.memoValue}</code>
+    </div>
+  );
+}
 ```
 
 ### Accessibility checklist
@@ -642,11 +818,14 @@ To accept private payments via federation, configure your federation server to r
 ```typescript
 import { Wraith, Chain } from "@wraith-protocol/sdk";
 
-const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
-const agent = await wraith.getAgentByName("payments");
+export async function getMetaAddress() {
+  const wraith = new Wraith({ apiKey: process.env.WRAITH_API_KEY! });
+  const agent = await wraith.getAgentByName("payments");
 
-const metaAddress = agent.info.metaAddresses[Chain.Stellar];
-console.log(metaAddress); // "st:xlm:abc123...def456..."
+  const metaAddress = agent.info.metaAddresses[Chain.Stellar];
+  console.log(metaAddress); // "st:xlm:abc123...def456..."
+  return metaAddress;
+}
 ```
 
 Or via the API:
@@ -661,14 +840,24 @@ curl https://api.usewraith.xyz/agent/info/payments \
 
 ```typescript
 // Your federation endpoint
-const user = await db.users.findUnique({ where: { federationName: username } });
+export async function respondWithMetaAddress(
+  q: string,
+  findUser: (username: string) => Promise<{ wraithMetaAddress: string } | null>,
+): Promise<Response> {
+  const username = q.split("*")[0]?.toLowerCase() ?? "";
+  const user = await findUser(username);
 
-return Response.json({
-  stellar_address: q,
-  // Return the stealth meta-address — senders using the Wraith SDK
-  // will detect the "st:xlm:" prefix and send via stealth
-  account_id: user.wraithMetaAddress,  // "st:xlm:abc123..."
-});
+  if (!user) {
+    return Response.json({ code: "not_found", detail: "Account not found" }, { status: 404 });
+  }
+
+  return Response.json({
+    stellar_address: q,
+    // Return the stealth meta-address — senders using the Wraith SDK
+    // will detect the "st:xlm:" prefix and send via stealth
+    account_id: user.wraithMetaAddress, // "st:xlm:abc123..."
+  });
+}
 ```
 
 Senders using `resolveStellarFederation()` will receive the `st:xlm:...` value in `record.accountId` and can branch on it as shown in the SDK section above.
@@ -707,11 +896,14 @@ The `Access-Control-Allow-Origin: *` header is required — wallets call `stella
 ```typescript
 import { Federation } from "@stellar/stellar-sdk";
 
-// Built-in resolver — no Wraith dependency required
-const record = await Federation.Server.resolve("alice*example.com");
-console.log(record.account_id);   // "GABC..."
-console.log(record.memo_type);    // "text" | undefined
-console.log(record.memo);         // "invoice-4821" | undefined
+export async function resolveWithStellarSdk() {
+  // Built-in resolver — no Wraith dependency required
+  const record = await Federation.Server.resolve("alice*example.com");
+  console.log(record.account_id); // "GABC..."
+  console.log(record.memo_type);  // "text" | undefined
+  console.log(record.memo);       // "invoice-4821" | undefined
+  return record;
+}
 ```
 
 The Wraith `resolveStellarFederation()` helper adds normalised error codes, TypeScript-first types, a pluggable cache interface, and timeout control on top of this baseline.
