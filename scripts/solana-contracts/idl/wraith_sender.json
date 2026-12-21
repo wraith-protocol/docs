@@ -1,0 +1,67 @@
+{
+  "address": "WrthSnd111111111111111111111111111111111111",
+  "metadata": {
+    "name": "wraith_sender",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Atomic SOL/SPL transfer + announcement"
+  },
+  "instructions": [
+    {
+      "name": "send_sol",
+      "discriminator": [214, 24, 219, 18, 3, 205, 201, 179],
+      "accounts": [
+        {
+          "name": "sender",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "stealth_account",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" },
+        { "name": "scheme_id", "type": "u32" },
+        { "name": "stealth_address", "type": "pubkey" },
+        { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
+        { "name": "metadata", "type": "bytes" }
+      ]
+    },
+    {
+      "name": "send_spl",
+      "discriminator": [154, 91, 198, 176, 243, 141, 102, 163],
+      "accounts": [
+        {
+          "name": "sender",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "sender_token_account",
+          "writable": true
+        },
+        {
+          "name": "stealth_token_account",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" },
+        { "name": "scheme_id", "type": "u32" },
+        { "name": "stealth_address", "type": "pubkey" },
+        { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
+        { "name": "metadata", "type": "bytes" }
+      ]
+    }
+  ]
+}

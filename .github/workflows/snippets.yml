@@ -129,6 +129,21 @@ jobs:
       - run: cargo fmt --check
       - run: cargo test --locked
 
+  solana-contracts:
+    name: Test Solana Anchor fixture crate and IDLs
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scripts/solana-contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.1"
+          components: rustfmt
+      - run: cargo fmt --check
+      - run: cargo test --locked
+
   check-snippets-extended:
     name: Compile Rust / Python / shell / config snippets
     runs-on: ubuntu-latest

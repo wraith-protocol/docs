@@ -1,0 +1,49 @@
+{
+  "address": "WrthAnn111111111111111111111111111111111111",
+  "metadata": {
+    "name": "wraith_announcer",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Emits stealth address announcement events"
+  },
+  "instructions": [
+    {
+      "name": "announce",
+      "discriminator": [7, 30, 100, 250, 110, 253, 3, 149],
+      "accounts": [
+        {
+          "name": "caller",
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": [
+        { "name": "scheme_id", "type": "u32" },
+        { "name": "stealth_address", "type": "pubkey" },
+        { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
+        { "name": "metadata", "type": "bytes" }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AnnouncementEvent",
+      "discriminator": [250, 176, 42, 239, 60, 173, 54, 136]
+    }
+  ],
+  "types": [
+    {
+      "name": "AnnouncementEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "scheme_id", "type": "u32" },
+          { "name": "stealth_address", "type": "pubkey" },
+          { "name": "caller", "type": "pubkey" },
+          { "name": "ephemeral_pub_key", "type": { "array": ["u8", 32] } },
+          { "name": "metadata", "type": "bytes" }
+        ]
+      }
+    }
+  ]
+}
