@@ -18,6 +18,7 @@ npm install @wraith-protocol/sdk
 Put the framework-agnostic logic in a plain module so it is easy to unit test. `scan()` aborts any request that is still in flight before starting a new one, and `stop()` clears the interval and aborts the active request.
 
 ```ts
+// wraith.ts
 import { Wraith, type Payment, type WraithAgent } from "@wraith-protocol/sdk";
 
 export function createWraithClient(apiKey: string): Wraith {
@@ -87,7 +88,8 @@ export class PaymentReceiver {
 
 `onMounted` runs only in the browser, so the receiver is never started during SSR. `onUnmounted` stops it, which aborts any in-flight scan and clears the polling interval.
 
-```ts no-check
+```ts
+// usePaymentReceiver.ts
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { createWraithClient, PaymentReceiver } from "./wraith";
 import type { Payment } from "@wraith-protocol/sdk";
@@ -175,8 +177,11 @@ Vue 3 and Nuxt render components on the server. Two rules keep the composable sa
 - **Never touch the client during setup.** Instantiate the `Wraith` client inside `onMounted`, which Vue does not call on the server. If you also create a top-level client for other features, guard it with Nuxt's `import.meta.client` (or `import.meta.env.SSR` in plain Vite).
 - **Start from a deterministic initial state.** `payments` starts as an empty ref, so server markup and the first client render match and Vue does not warn about a hydration mismatch.
 
-```ts no-check
-const wraith = import.meta.client
+```ts
+// nuxt-ssr-guard.ts
+import { createWraithClient } from "./wraith";
+
+export const wraith = import.meta.client
   ? createWraithClient(useRuntimeConfig().public.wraithApiKey)
   : null;
 ```

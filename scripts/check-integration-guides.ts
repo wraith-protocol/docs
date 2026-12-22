@@ -36,7 +36,7 @@ import path from "node:path";
 import process from "node:process";
 
 /** Guides in different projects compile separately, e.g. React JSX vs. Solid JSX. */
-type Project = "default" | "solid";
+type Project = "default" | "solid" | "vue" | "nuxt";
 
 type GuideConfig = {
   file: string;
@@ -47,7 +47,18 @@ type GuideConfig = {
 
 const guideConfigs: GuideConfig[] = [
   { file: "guides/integrations/svelte.mdx", languages: new Set(["ts", "typescript"]) },
-  { file: "guides/integrations/vue.mdx", languages: new Set(["ts", "typescript"]) },
+  {
+    file: "guides/integrations/vue.mdx",
+    languages: new Set(["ts", "typescript"]),
+    fixtures: ["scripts/fixtures/vue/nuxt-runtime-stubs.d.ts.tmpl"],
+    project: "vue",
+  },
+  {
+    file: "guides/integrations/nuxt.mdx",
+    languages: new Set(["ts", "typescript"]),
+    fixtures: ["scripts/fixtures/nuxt/nuxt-wraith-stubs.d.ts.tmpl"],
+    project: "nuxt",
+  },
   {
     file: "guides/integrations/solid.mdx",
     languages: new Set(["ts", "typescript", "tsx"]),
@@ -266,7 +277,9 @@ function createTsConfig(files: string[], project: Project) {
   const jsx =
     project === "solid"
       ? { jsx: "preserve", jsxImportSource: "solid-js" }
-      : { jsx: "react-jsx" };
+      : project === "vue" || project === "nuxt"
+        ? {}
+        : { jsx: "react-jsx" };
   return {
     compilerOptions: {
       target: "ES2022",
