@@ -19,6 +19,8 @@
     "check:nav-coverage": "node scripts/check-nav-coverage.mjs",
     "check:operator-runbook": "node scripts/check-operator-runbook.mjs",
     "test:operator-runbook": "node --test scripts/check-operator-runbook.test.mjs",
+    "check:operator-configs": "node scripts/check-operator-configs.mjs",
+    "test:operator-configs": "node --test scripts/check-operator-configs.test.mjs",
     "check:nav-smoke": "node scripts/check-nav-smoke.mjs",
     "test:nav-smoke": "playwright test --config scripts/playground/tests/nav-smoke.config.ts",
     "check:contract-registry": "node --test scripts/check-contract-registry.test.mjs && node scripts/check-contract-registry.mjs",

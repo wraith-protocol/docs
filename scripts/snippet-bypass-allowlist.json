@@ -240,14 +240,6 @@
     "expires": "2027-11-20"
   },
   {
-    "file": "guides/ops/self-hosted-deployment.mdx",
-    "line": 120,
-    "category": "output",
-    "reason": "Example deployment summary JSON output containing placeholder contract IDs",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
     "file": "guides/stellar-federation.mdx",
     "line": 447,
     "category": "pseudocode",
