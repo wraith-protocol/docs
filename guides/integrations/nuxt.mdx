@@ -56,8 +56,8 @@ Returns the currently active agent, or `null` if no agent has been created yet.
 ```ts
 const agent = useWraithAgent();
 
-if (agent) {
-  const res = await agent.chat("send 0.1 ETH to bob.wraith");
+if (agent.value) {
+  const res = await agent.value.chat("send 0.1 ETH to bob.wraith");
   console.log(res.response);
 }
 ```
@@ -85,11 +85,11 @@ If you import chain-specific crypto modules (`@wraith-protocol/sdk/chains/evm`, 
 Use dynamic imports guarded by `import.meta.client`:
 
 ```ts
-let generateStealthMetaAddress: typeof import("@wraith-protocol/sdk/chains/evm").generateStealthMetaAddress;
+let generateStealthAddress: typeof import("@wraith-protocol/sdk/chains/evm").generateStealthAddress;
 
 if (import.meta.client) {
   const evm = await import("@wraith-protocol/sdk/chains/evm");
-  generateStealthMetaAddress = evm.generateStealthMetaAddress;
+  generateStealthAddress = evm.generateStealthAddress;
 }
 ```
 
@@ -127,7 +127,8 @@ Set `ssr: true` to initialize the Wraith client on the server too. The composabl
 
 This composable handles agent creation, sending stealth payments, and scanning for incoming payments:
 
-```ts no-check
+```ts
+// useWraithPayment.ts
 import { Chain } from "@wraith-protocol/sdk";
 
 export function useWraithPayment() {

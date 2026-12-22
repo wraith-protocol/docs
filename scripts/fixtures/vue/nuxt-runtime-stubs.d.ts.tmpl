@@ -1,0 +1,14 @@
+// Nuxt and Vite apps expose `import.meta.client` / `import.meta.env.SSR` as
+// compile-time constants. The docs repo does not install Nuxt or Vite, so we
+// stub the one property the Vue SSR guard snippet reads.
+//
+// No top-level imports: this file is a global ambient declaration, not a module.
+interface ImportMeta {
+  readonly client: boolean;
+}
+
+// useRuntimeConfig is a Nuxt auto-import. Declare the minimal shape the Vue
+// SSR guard snippet reads so the snippet compiles without installing Nuxt.
+declare function useRuntimeConfig(): {
+  public: { wraithApiKey: string };
+};

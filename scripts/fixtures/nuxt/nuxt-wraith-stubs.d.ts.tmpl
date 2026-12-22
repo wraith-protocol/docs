@@ -1,0 +1,41 @@
+// Stubs for the Nuxt module auto-imports and Nuxt framework globals used in
+// the Nuxt integration guide. The docs repo does not install Nuxt or
+// @wraith-protocol/nuxt, so these declarations stand in for the composables
+// the module registers globally and the Nuxt config helper.
+//
+// No top-level imports: this file is a global ambient declaration, not a module.
+// All referenced SDK types are spelled out or referenced via their own module.
+
+// ----- Nuxt framework globals -----
+
+// defineNuxtConfig is the config helper auto-imported in nuxt.config.ts files.
+declare function defineNuxtConfig(config: Record<string, unknown>): Record<string, unknown>;
+
+// import.meta.client is a Nuxt compile-time constant for browser-only guards.
+interface ImportMeta {
+  readonly client: boolean;
+}
+
+// ----- @wraith-protocol/nuxt auto-imported composables -----
+
+// useWraith() returns a shared Wraith client configured from nuxt.config.ts.
+declare function useWraith(): import("@wraith-protocol/sdk").Wraith;
+
+// useWraithAgent() returns a reactive reference to the currently active agent.
+declare function useWraithAgent(): import("vue").Ref<import("@wraith-protocol/sdk").WraithAgent | null>;
+
+// useWraithBalance() returns reactive balance state for the active agent.
+declare function useWraithBalance(): {
+  balance: import("vue").Ref<import("@wraith-protocol/sdk").Balance>;
+  refresh: () => Promise<void>;
+};
+
+// Vue reactivity is also auto-imported in Nuxt. Declare ref so the composable
+// body compiles without an explicit import statement.
+declare function ref<T>(value: T): import("vue").Ref<T>;
+
+// ----- Wallet connection context -----
+// walletAddress and signature are provided by a wallet connection hook in a
+// real Nuxt app. Declare them here so the guide snippet compiles.
+declare const walletAddress: string;
+declare const signature: string;
