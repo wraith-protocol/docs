@@ -51,9 +51,9 @@ async function main() {
     });
   }
 
-  // 2. Check each no-check fence matches the fixture crate source
+  // 2. Check each fence matches the fixture crate source
   for (const snippet of snippets) {
-    const isNoCheck = /\bno-check\b/.test(snippet.attrs);
+    const isNoCheck = /\\bno-check\\b/.test(snippet.attrs);
     const fixtureName = SNIPPET_TO_FIXTURE[snippet.line];
 
     if (!fixtureName) {
@@ -64,26 +64,24 @@ async function main() {
       continue;
     }
 
-    if (isNoCheck) {
-      // Verify the doc snippet matches the fixture crate source
-      const fixturePath = path.join(fixtureDir, "src", `${fixtureName}.rs`);
-      try {
-        const fixtureSource = await readFile(fixturePath, "utf8");
-        const docNormalized = normalizeSnippet(snippet.code);
-        const fixtureNormalized = normalizeSnippet(stripItemAndMods(fixtureSource));
+    // Verify the doc snippet matches the fixture crate source
+    const fixturePath = path.join(fixtureDir, "src", `${fixtureName}.rs`);
+    try {
+      const fixtureSource = await readFile(fixturePath, "utf8");
+      const docNormalized = normalizeSnippet(snippet.code);
+      const fixtureNormalized = normalizeSnippet(stripItemAndMods(fixtureSource));
 
-        if (docNormalized !== fixtureNormalized) {
-          errors.push(
-            `${ckbMdx}:${snippet.line}: no-check Rust snippet diverges from fixture crate ` +
-              `scripts/ckb-fixture/src/${fixtureName}.rs — update both or remove no-check`,
-          );
-        }
-      } catch {
+      if (docNormalized !== fixtureNormalized) {
         errors.push(
-          `${ckbMdx}:${snippet.line}: no-check Rust snippet references missing fixture ` +
-            `scripts/ckb-fixture/src/${fixtureName}.rs`,
+          `${ckbMdx}:${snippet.line}: Rust snippet diverges from fixture crate ` +
+            `scripts/ckb-fixture/src/${fixtureName}.rs — update both or remove the fence`,
         );
       }
+    } catch {
+      errors.push(
+        `${ckbMdx}:${snippet.line}: Rust snippet references missing fixture ` +
+          `scripts/ckb-fixture/src/${fixtureName}.rs`,
+      );
     }
   }
 

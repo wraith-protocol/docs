@@ -1,16 +1,29 @@
 //! CKB contract fixtures for wraith stealth lock and names type scripts.
 //!
 //! These are complete, compilable implementations of the Rust snippets shown in
-//! `contracts/ckb.mdx`. They compile against a mock ckb-std API surface so that
+//! `contracts/ckb.mdx`. They compile against the mock ckb-std API surface so that
 //! doc snippets cannot drift from the actual contract API.
 //!
-//! On a real CKB build target (riscv64imac-unknown-none-elf), replace
-//! `ckb_std_mock` with the real `ckb-std` crate.
+//! On a real CKB build target (riscv64imac-unknown-none-elf), enable the
+//! `ckb-std` feature and replace `ckb_std_mock` with the real `ckb-std` crate.
+//!
+//! # Features
+//!
+//! - `ckb-std`: Use the real `ckb-std` crate instead of the mock.
 
+#[cfg(feature = "ckb-std")]
+extern crate ckb_std;
+
+#[cfg(not(feature = "ckb-std"))]
 mod ckb_std_mock;
+
+#[cfg(feature = "ckb-std")]
+use ckb_std as ckb_std_mock;
 
 use ckb_std_mock::syscalls::{load_cell_data, load_cell_type, load_script, load_tx_hash, load_witness_args};
 use ckb_std_mock::{Bytes, Source, SysError};
+
+// ... rest of the file stays the same ...
 
 // ---------------------------------------------------------------------------
 // Constants

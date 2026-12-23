@@ -4,5 +4,12 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[dependencies]
+ckb-std = { version = "0.9.0", optional = true }
+
+[features]
+default = []
+ckb-std = ["dep:ckb-std"]
+
 [dev-dependencies]
 hex = "=0.4.3"
