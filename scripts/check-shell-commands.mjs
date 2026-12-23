@@ -155,6 +155,9 @@ const NETWORK_ALLOWLIST = [
   /^soroban\s+contract\s+info\s+/,
   // soroban contract invoke — invocations in wraith-names guides (testnet).
   /^soroban\s+contract\s+invoke\s+/,
+  // stellar contract invoke — wraith-names guide examples (testnet or a
+  // placeholder deployment ID).
+  /^stellar\s+contract\s+invoke\s+/,
   // git clone — used in self-hosted deployment guide.
   /^git\s+clone\s+https:\/\/github\.com\/wraith-protocol\//,
   // docker buildx build — TEE image build in architecture/tee.mdx.
@@ -239,11 +242,32 @@ export {
 };
 
 // ---------------------------------------------------------------------------
+// Allowlist loading
+// ---------------------------------------------------------------------------
+
+const ALLOWLIST_PATH = path.join(repoRoot, "scripts", "snippet-bypass-allowlist.json");
+
+/** @returns {Promise<Set<string>>} set of "file:line" for documented per-line bypasses */
+async function loadPerLineBypasses() {
+  const content = await readFile(ALLOWLIST_PATH, "utf8");
+  const entries = JSON.parse(content);
+  const set = new Set();
+  for (const entry of entries) {
+    if (entry.kind === "line") {
+      set.add(`${entry.file}:${entry.line}`);
+    }
+  }
+  return set;
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
-async function main() {  const files = await findMdxFiles(repoRoot);
+async function main() {
+  const files = await findMdxFiles(repoRoot);
   const fences = await collectFences(files);
+  const perLineBypasses = await loadPerLineBypasses();
 
   const checkable = fences.filter((f) => !/\bno-check\b/.test(f.attrs));
   const skipped   = fences.length - checkable.length;
@@ -251,7 +275,7 @@ async function main() {  const files = await findMdxFiles(repoRoot);
   const errors = [];
 
   for (const fence of checkable) {
-    errors.push(...validateFence(fence));
+    errors.push(...validateFence(fence, perLineBypasses));
   }
 
   const summary = [
@@ -308,21 +332,31 @@ async function collectFences(files) {
 /**
  * Validates a single fence and returns an array of error strings.
  * @param {Fence} fence
+ * @param {Set<string>} [perLineBypasses] - set of "file:line" for documented per-line bypasses
  * @returns {string[]}
  */
-function validateFence(fence) {
+function validateFence(fence, perLineBypasses = new Set()) {
   const errors = [];
   const location = `${fence.file}:${fence.line}`;
 
   // Logical lines: a physical line ending in \ continues onto the next.
   const logicalLines = buildLogicalLines(fence.code);
 
-  for (const raw of logicalLines) {
+  for (const { line: raw, startLine } of logicalLines) {
     // Strip trailing comments and whitespace.
     const noComment = raw.replace(/\s+#(?!\s*no-check).*$/, "").trim();
 
-    // Per-line no-check annotation.
-    if (/\bno-check\b/.test(raw)) continue;
+    // Per-line no-check annotation — only skip if documented in the allowlist.
+    const isNoCheckLine = /\bno-check\b/.test(raw);
+    if (isNoCheckLine) {
+      const fileLine = `${fence.file}:${fence.line + 1 + startLine}`;
+      if (perLineBypasses.has(fileLine)) continue;
+      // Undocumented per-line bypass: fail CI but still validate the command.
+      errors.push(
+        `${fileLine}: undocumented per-line bypass ('# no-check') — ` +
+        `add an allowlist entry with kind 'line' to scripts/snippet-bypass-allowlist.json`,
+      );
+    }
 
     // Skip blank lines.
     if (!noComment) continue;
@@ -449,15 +483,18 @@ function validateFence(fence) {
 // Logical line building (handle backslash continuations)
 // ---------------------------------------------------------------------------
 
-/** @param {string} code @returns {string[]} */
+/** @param {string} code @returns {{line: string, startLine: number}[]} */
 function buildLogicalLines(code) {
   const physical = code.split("\n");
   const logical  = [];
   let current    = "";
+  let currentStart = 0;
   let inSingle   = false;
   let inDouble   = false;
 
-  for (const line of physical) {
+  for (let p = 0; p < physical.length; p++) {
+    const line = physical[p];
+    if (current === "") currentStart = p;
     // Track quote state across the accumulated current buffer + this line.
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
@@ -479,11 +516,11 @@ function buildLogicalLines(code) {
       current += line + " ";
     } else {
       current += line;
-      logical.push(current);
+      logical.push({ line: current, startLine: currentStart });
       current = "";
     }
   }
-  if (current) logical.push(current);
+  if (current) logical.push({ line: current, startLine: currentStart });
   return logical;
 }
 

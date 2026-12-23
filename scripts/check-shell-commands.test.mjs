@@ -34,7 +34,9 @@ import {
  * it out for cleaner assertions.
  */
 function logicalLines(code) {
-  return buildLogicalLines(code).filter((l) => l !== "");
+  return buildLogicalLines(code)
+    .filter((l) => l.line !== "")
+    .map((l) => l.line);
 }
 
 /** Build a minimal fence object for validateFence. */
@@ -90,8 +92,8 @@ test("buildLogicalLines: two independent lines stay separate", () => {
 test("buildLogicalLines: blank lines are preserved (as empty strings)", () => {
   const result = buildLogicalLines("echo a\n\necho b\n");
   // blank line becomes ""
-  assert.ok(result.includes("echo a"));
-  assert.ok(result.includes("echo b"));
+  assert.ok(result.some((l) => l.line === "echo a"));
+  assert.ok(result.some((l) => l.line === "echo b"));
 });
 
 // ---------------------------------------------------------------------------
@@ -273,11 +275,46 @@ test("validateFence: skips comment-only lines (#)", () => {
   );
 });
 
-test("validateFence: skips per-line no-check annotation", () => {
+test("validateFence: skips documented per-line no-check annotation", () => {
+  const perLineBypasses = new Set(["test.mdx:2"]);
   assert.equal(
-    validateFence(fence("UNKNOWN_BINARY --foo # no-check\nnpm install foo\n")).length,
+    validateFence(
+      fence("UNKNOWN_BINARY --foo # no-check\nnpm install foo\n"),
+      perLineBypasses,
+    ).length,
     0,
   );
+});
+
+test("validateFence: fails on undocumented per-line no-check annotation", () => {
+  const errors = validateFence(
+    fence("UNKNOWN_BINARY --foo # no-check\nnpm install foo\n"),
+  );
+  assert.equal(errors.length, 2);
+  assert.ok(errors.some((e) => /undocumented per-line bypass/.test(e)));
+  assert.ok(errors.some((e) => /test\.mdx:2/.test(e)));
+  assert.ok(errors.some((e) => /unknown executable/.test(e)));
+  assert.ok(errors.some((e) => /UNKNOWN_BINARY/.test(e)));
+});
+
+test("validateFence: undocumented per-line no-check still validates the command", () => {
+  const errors = validateFence(
+    fence("totally-unknown-tool --flag # no-check\n"),
+  );
+  assert.ok(errors.some((e) => /undocumented per-line bypass/.test(e)));
+  assert.ok(errors.some((e) => /unknown executable/.test(e)));
+});
+
+test("validateFence: documented per-line no-check still validates other lines", () => {
+  const perLineBypasses = new Set(["test.mdx:2"]);
+  const errors = validateFence(
+    fence("UNKNOWN_BINARY --foo # no-check\ntotally-unknown-tool\n"),
+    perLineBypasses,
+  );
+  // Line 1 is bypassed; line 2 (totally-unknown-tool) must still error
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /unknown executable/);
+  assert.match(errors[0], /totally-unknown-tool/);
 });
 
 test("validateFence: rejects unknown executable", () => {

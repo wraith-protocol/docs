@@ -1,0 +1,11 @@
+import { render } from "solid-js/web";
+import { PaymentList } from "./PaymentList";
+
+const root = document.getElementById("app");
+
+if (root) {
+  render(
+    () => <PaymentList apiKey={import.meta.env.VITE_WRAITH_API_KEY} agentId="agent-id" />,
+    root,
+  );
+}

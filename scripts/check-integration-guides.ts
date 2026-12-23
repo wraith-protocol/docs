@@ -15,6 +15,12 @@
  * or `// <name>.tsx`) keep their module filename so sibling fences and fixtures
  * can import them directly.
  *
+ * The Solid guide compiles as its own TypeScript project (`jsx: preserve`,
+ * `jsxImportSource: solid-js`) against `solid-js` 1.9.0, the minimum version in
+ * the `^1.9.0` peer range of the SDK's Solid package, so its scanner glue and
+ * TSX component cannot drift silently. Its fixture supplies the Vite
+ * `import.meta.env` typing and a consumer that renders the guide's component.
+ *
  * CI installs the published `@wraith-protocol/sdk` tarball before running the
  * Snippet checks workflow, so this validates the guides against the exact
  * package developers will install.
@@ -24,21 +30,33 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+
+/** Guides in different projects compile separately, e.g. React JSX vs. Solid JSX. */
+type Project = "default" | "solid";
 
 type GuideConfig = {
   file: string;
   languages: Set<string>;
   fixtures?: string[];
+  project?: Project;
 };
 
 const guideConfigs: GuideConfig[] = [
   { file: "guides/integrations/svelte.mdx", languages: new Set(["ts", "typescript"]) },
   { file: "guides/integrations/vue.mdx", languages: new Set(["ts", "typescript"]) },
-  { file: "guides/integrations/solid.mdx", languages: new Set(["ts", "typescript"]) },
+  {
+    file: "guides/integrations/solid.mdx",
+    languages: new Set(["ts", "typescript", "tsx"]),
+    fixtures: [
+      "scripts/fixtures/solid/vite-env.d.ts.tmpl",
+      "scripts/fixtures/solid/app.tsx.tmpl",
+    ],
+    project: "solid",
+  },
   {
     file: "guides/stellar-federation.mdx",
     languages: new Set(["ts", "typescript", "tsx"]),
@@ -56,6 +74,7 @@ type Fence = {
 
 type Module = {
   name: string;
+  project: Project;
   /** Repo-relative guide or fixture this module was generated from. */
   file: string;
   /** 1-based MDX line of the fence's opening delimiter, or null for fixture files. */
@@ -82,11 +101,14 @@ export async function checkIntegrationGuides(
   const nodeModulesDir = options.nodeModulesDir ?? path.join(repoRoot, "node_modules");
 
   const modules: Module[] = [];
-  const usedNames = new Set<string>();
+  const usedNames = new Map<Project, Set<string>>();
   const errors: string[] = [];
   let fenceCount = 0;
 
   for (const [fileIndex, guide] of guideConfigs.entries()) {
+    const project = guide.project ?? "default";
+    const projectNames = usedNames.get(project) ?? new Set<string>();
+    usedNames.set(project, projectNames);
     const markdown = await readFile(path.join(repoRoot, guide.file), "utf8");
     const fences = parseFences(markdown).filter(
       (fence) => guide.languages.has(fence.lang) && !/\bno-check\b/.test(fence.attrs),
@@ -106,15 +128,16 @@ export async function checkIntegrationGuides(
       const ext = fence.lang === "tsx" ? "tsx" : "ts";
       const name = namedMatch ? namedMatch[1] : `guide-${fileIndex}-${fenceIndex}.${ext}`;
 
-      if (usedNames.has(name)) {
+      if (projectNames.has(name)) {
         errors.push(`${guide.file}:${fence.line}: duplicate module name '${name}'.`);
         return;
       }
-      usedNames.add(name);
+      projectNames.add(name);
       fenceCount += 1;
 
       modules.push({
         name,
+        project,
         file: guide.file,
         fenceLine: fence.line,
         source: `// ${guide.file}:${fence.line}\n${body}\nexport {};\n`,
@@ -125,13 +148,14 @@ export async function checkIntegrationGuides(
     for (const fixtureRel of guide.fixtures ?? []) {
       const fixtureSource = await readFile(path.join(repoRoot, fixtureRel), "utf8");
       const name = path.basename(fixtureRel).replace(/\.tmpl$/, "");
-      if (usedNames.has(name)) {
+      if (projectNames.has(name)) {
         errors.push(`${fixtureRel}: duplicate module name '${name}'.`);
         continue;
       }
-      usedNames.add(name);
+      projectNames.add(name);
       modules.push({
         name,
+        project,
         file: fixtureRel,
         fenceLine: null,
         source: fixtureSource,
@@ -146,27 +170,48 @@ export async function checkIntegrationGuides(
 
   const tmp = await mkdtemp(path.join(tmpdir(), "wraith-integration-guides-"));
   try {
-    await writeFile(path.join(tmp, "package.json"), JSON.stringify({ type: "module" }), "utf8");
-    await symlink(nodeModulesDir, path.join(tmp, "node_modules"), "dir");
-    await writeFile(
-      path.join(tmp, "tsconfig.json"),
-      JSON.stringify(createTsConfig(modules.map((module) => module.name)), null, 2),
-      "utf8",
-    );
-    for (const module of modules) {
-      await writeFile(path.join(tmp, module.name), module.source, "utf8");
+    const failures: string[] = [];
+    for (const project of usedNames.keys()) {
+      const projectModules = modules.filter((module) => module.project === project);
+      const projectDir = path.join(tmp, project);
+      await mkdir(projectDir);
+      await writeFile(
+        path.join(projectDir, "package.json"),
+        JSON.stringify({ type: "module" }),
+        "utf8",
+      );
+      await symlink(nodeModulesDir, path.join(projectDir, "node_modules"), "dir");
+      await writeFile(
+        path.join(projectDir, "tsconfig.json"),
+        JSON.stringify(
+          createTsConfig(
+            projectModules.map((module) => module.name),
+            project,
+          ),
+          null,
+          2,
+        ),
+        "utf8",
+      );
+      for (const module of projectModules) {
+        await writeFile(path.join(projectDir, module.name), module.source, "utf8");
+      }
+
+      const tsc = path.join(nodeModulesDir, "typescript", "bin", "tsc");
+      const result = await run(
+        process.execPath,
+        [tsc, "--project", "tsconfig.json", "--pretty", "false"],
+        projectDir,
+      );
+
+      if (result.exitCode !== 0) {
+        failures.push(mapLocations(result.output.trim(), projectModules));
+      }
     }
 
-    const tsc = path.join(nodeModulesDir, "typescript", "bin", "tsc");
-    const result = await run(
-      process.execPath,
-      [tsc, "--project", "tsconfig.json", "--pretty", "false"],
-      tmp,
-    );
-
-    if (result.exitCode !== 0) {
+    if (failures.length > 0) {
       throw new Error(
-        `Integration guide check failed:\n\nType check failed:\n\n${mapLocations(result.output.trim(), modules)}`,
+        `Integration guide check failed:\n\nType check failed:\n\n${failures.join("\n")}`,
       );
     }
   } finally {
@@ -217,13 +262,17 @@ function parseFences(markdown: string): Fence[] {
   return fences;
 }
 
-function createTsConfig(files: string[]) {
+function createTsConfig(files: string[], project: Project) {
+  const jsx =
+    project === "solid"
+      ? { jsx: "preserve", jsxImportSource: "solid-js" }
+      : { jsx: "react-jsx" };
   return {
     compilerOptions: {
       target: "ES2022",
       module: "ESNext",
       moduleResolution: "Bundler",
-      jsx: "react-jsx",
+      ...jsx,
       lib: ["ES2022", "DOM"],
       types: ["node"],
       strict: true,

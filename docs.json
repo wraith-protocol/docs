@@ -173,6 +173,7 @@
           {
             "group": "Operations",
             "pages": [
+              "guides/deployment-manifest-consumer",
               "guides/stellar-mainnet-deployment",
               "guides/stellar-payment-links",
               "guides/stellar-multisig-withdrawal",

@@ -36,7 +36,7 @@ CI inventories every bypass in the documentation and enforces that:
 2. **Category**: Every entry must declare a valid category:
    - `output`: Pure command-line or API output (e.g., example JSON responses or CLI stdout).
    - `pseudocode`: Intentional pseudocode, partial syntax fragments, or algorithmic logic not meant to be executed directly.
-   - `framework-example`: Framework integration glue (e.g., Vue, Nuxt, Solid) importing libraries outside the docs repository's dependencies.
+   - `framework-example`: Framework integration glue (e.g., Vue, Nuxt) importing libraries outside the docs repository's dependencies.
    - `snippet-stub`: Language stub requiring external crates or modules not bundled in CI.
 3. **Expiring**: Entries must define an expiration/review date (`YYYY-MM-DD`). CI fails if any entry is expired, prompting maintainers to review whether the snippet can now be made runnable.
 4. **No Stale or Duplicate Entries**: CI fails if an allowlist entry refers to a fence that no longer carries a bypass marker, or if entries are duplicated.
@@ -73,6 +73,34 @@ request must hit a route documented on the page, and each fixture is compiled wi
 
 When an example calls an endpoint, add one fixture per request it makes. `no-check`
 is not allowed on that page.
+
+### Wraith Names contract calls
+
+`check:snippets` also checks `guides/wraith-names-stellar.mdx` against the
+wraith-names contract:
+
+```bash
+npm run check:wraith-names-guide
+```
+
+Every `stellar contract invoke ... -- <function> --<arg>` command and every call
+on a `contract.Client.from(...)` client must name a contract function with exactly
+its argument names, and every `` `ErrorName` `` ... `Error(Contract, #N)` pair must
+match the contract's `NamesError` code. Commands that use the testnet contract ID
+must call a function in the testnet table in `contracts/stellar.mdx`, with that
+table's argument names.
+
+The contract spec comes from `scripts/fixtures/wraith-names/contract-spec.json`,
+which is decoded from the generated TypeScript binding in
+[wraith-protocol/contracts](https://github.com/wraith-protocol/contracts) and
+records the commit and file hashes it came from. CI compares the guide with this
+committed fixture only. To see whether the contract has moved, or to regenerate
+the fixture, use a local checkout (inputs are read from a commit with `git show`):
+
+```bash
+npm run generate:wraith-names-fixture -- --contracts ../contracts --check --ref origin/develop
+npm run generate:wraith-names-fixture -- --contracts ../contracts --ref origin/develop
+```
 
 ### Python quickstart
 
