@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/wraith-protocol/contracts",
+  "commit": "4f6189e24746852287d245b42a0cc324caf53d4e",
+  "manifestPath": "deployments/manifest.json",
+  "manifestSha256": "38c716901996f8a79ad4fde5e0ea54a8f9eec9c59d72c60b5a2d001b8869af12",
+  "schemaPath": "deployments/schema/v1.json",
+  "schemaSha256": "68872f7c5a33179c150a5528e2c57e6058771353d063c93ba9555126087f4d72"
+}
