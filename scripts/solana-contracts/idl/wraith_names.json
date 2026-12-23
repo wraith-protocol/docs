@@ -1,0 +1,121 @@
+{
+  "address": "4JrrQh5aK7iLvx6MgtEQk7K7X3SsWfTLxVJu1jXEwNjD",
+  "metadata": {
+    "name": "wraith_names",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": ".wraith name to meta-address mapping"
+  },
+  "instructions": [
+    {
+      "name": "register",
+      "discriminator": [211, 124, 67, 15, 211, 194, 178, 240],
+      "accounts": [
+        {
+          "name": "name_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [110, 97, 109, 101] },
+              { "kind": "arg", "path": "name" }
+            ]
+          }
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        { "name": "name", "type": "string" },
+        { "name": "meta_address", "type": { "array": ["u8", 64] } }
+      ]
+    },
+    {
+      "name": "update",
+      "discriminator": [219, 200, 88, 176, 158, 63, 253, 127],
+      "accounts": [
+        {
+          "name": "name_record",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "signer": true
+        }
+      ],
+      "args": [
+        { "name": "new_meta_address", "type": { "array": ["u8", 64] } }
+      ]
+    },
+    {
+      "name": "release",
+      "discriminator": [253, 249, 15, 206, 28, 127, 193, 241],
+      "accounts": [
+        {
+          "name": "name_record",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "resolve",
+      "discriminator": [246, 150, 236, 206, 108, 63, 58, 10],
+      "accounts": [
+        {
+          "name": "name_record"
+        }
+      ],
+      "args": [],
+      "returns": { "array": ["u8", 64] }
+    }
+  ],
+  "accounts": [
+    {
+      "name": "NameRecord",
+      "discriminator": [254, 22, 17, 161, 229, 49, 238, 105]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidNameLength",
+      "msg": "Name must be 3-32 characters"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidNameCharacter",
+      "msg": "Name must be lowercase alphanumeric or hyphens"
+    },
+    {
+      "code": 6002,
+      "name": "NotOwner",
+      "msg": "Only the owner can modify this name"
+    }
+  ],
+  "types": [
+    {
+      "name": "NameRecord",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "name", "type": "string" },
+          { "name": "meta_address", "type": { "array": ["u8", 64] } },
+          { "name": "owner", "type": "pubkey" },
+          { "name": "created_at", "type": "i64" }
+        ]
+      }
+    }
+  ]
+}

@@ -170,6 +170,27 @@ async function checkRust(snippets: Snippet[], tmp: string): Promise<CheckResult[
       continue;
     }
 
+    // Cargo compiles the pinned Solana Anchor fixture crate and verifies IDLs.
+    // Require each checked snippet in contracts/solana.mdx to match the compiled fixture sources.
+    if (snippet.file === "contracts/solana.mdx") {
+      const fixtureFiles = [
+        "scripts/solana-contracts/src/wraith_announcer.rs",
+        "scripts/solana-contracts/src/wraith_sender.rs",
+        "scripts/solana-contracts/src/wraith_names.rs",
+      ];
+      const sources = await Promise.all(
+        fixtureFiles.map((f) => readFile(path.join(repoRoot, f), "utf8")),
+      );
+      const needle = snippet.code.replace(/\r\n/g, "\n").trim();
+      const matched = sources.some((src) => src.replace(/\r\n/g, "\n").includes(needle));
+      results.push({
+        snippet,
+        passed: matched,
+        message: "Solana Rust snippet must match compiled fixture in scripts/solana-contracts/src/",
+      });
+      continue;
+    }
+
     const basename = `rust_snippet_${snippet.index}.rs`;
     const file     = path.join(tmp, basename);
     await writeFile(file, wrapRust(snippet.code), "utf8");
