@@ -8,9 +8,12 @@ export type BypassCategory =
   | "framework-example"
   | "snippet-stub";
 
+export type BypassKind = "fence" | "line";
+
 export interface AllowlistEntry {
   file: string;
   line: number;
+  kind: BypassKind;
   category: BypassCategory;
   reason: string;
   owner: string;
@@ -20,6 +23,7 @@ export interface AllowlistEntry {
 export interface InventoryBypass {
   file: string;
   line: number;
+  kind: BypassKind;
   rawFence: string;
 }
 
@@ -76,6 +80,14 @@ export function validateSnippetAllowlist(
       });
       continue;
     }
+    if (!entry.kind || !["fence", "line"].includes(entry.kind)) {
+      failures.push({
+        type: "invalid-format",
+        message: `${entry.file}:${entry.line}: missing or invalid 'kind' (expected 'fence' or 'line'): ${JSON.stringify(entry.kind)}`,
+        entry,
+      });
+      continue;
+    }
     if (!VALID_CATEGORIES.has(entry.category)) {
       failures.push({
         type: "invalid-format",
@@ -111,12 +123,12 @@ export function validateSnippetAllowlist(
       });
     }
 
-    const key = `${entry.file}:${entry.line}`;
+    const key = `${entry.file}:${entry.line}:${entry.kind}`;
     if (allowlistKeys.has(key)) {
       duplicateKeys.add(key);
       failures.push({
         type: "duplicated",
-        message: `${entry.file}:${entry.line}: duplicate allowlist entry`,
+        message: `${entry.file}:${entry.line}:${entry.kind}: duplicate allowlist entry`,
         entry,
       });
     } else {
@@ -126,7 +138,7 @@ export function validateSnippetAllowlist(
 
   const actualKeys = new Map<string, InventoryBypass>();
   for (const bypass of actualBypasses) {
-    const key = `${bypass.file}:${bypass.line}`;
+    const key = `${bypass.file}:${bypass.line}:${bypass.kind}`;
     actualKeys.set(key, bypass);
   }
 
@@ -135,7 +147,7 @@ export function validateSnippetAllowlist(
     if (!allowlistKeys.has(key)) {
       failures.push({
         type: "missing",
-        message: `${bypass.file}:${bypass.line}: code fence has bypass marker ('${bypass.rawFence.trim()}') but is not in the allowlist`,
+        message: `${bypass.file}:${bypass.line}:${bypass.kind}: bypass marker ('${bypass.rawFence.trim()}') is not in the allowlist`,
         entry: bypass,
       });
     }
@@ -146,7 +158,7 @@ export function validateSnippetAllowlist(
     if (!actualKeys.has(key)) {
       failures.push({
         type: "stale",
-        message: `${entry.file}:${entry.line}: stale allowlist entry (does not match any bypassed code fence)`,
+        message: `${entry.file}:${entry.line}:${entry.kind}: stale allowlist entry (does not match any bypassed code fence)`,
         entry,
       });
     }
