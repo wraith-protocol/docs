@@ -38,22 +38,61 @@ async function findMdxFiles(dir: string): Promise<string[]> {
 
 export async function collectAllBypasses(files: string[]): Promise<InventoryBypass[]> {
   const bypasses: InventoryBypass[] = [];
+  const shellFenceRe = /^```(bash|sh|shell)([^\n]*)$/;
+  const anyFenceRe = /^```/;
 
   for (const file of files) {
     const content = await readFile(file, "utf8");
     const lines = content.split(/\r?\n/);
     const relFile = path.relative(repoRoot, file).replace(/\\/g, "/");
 
+    let inShellFence = false;
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      // Check for code fence with no-check marker
-      if (line.startsWith("```") && /\bno-check\b/.test(line)) {
+
+      if (!anyFenceRe.test(line)) {
+        if (inShellFence && /\bno-check\b/.test(line)) {
+          bypasses.push({
+            file: relFile,
+            line: i + 1,
+            kind: "line",
+            rawFence: line,
+          });
+        }
+        continue;
+      }
+
+      if (inShellFence) {
+        inShellFence = false;
+        continue;
+      }
+
+      const fenceMatch = line.match(shellFenceRe);
+      if (fenceMatch) {
+        // Shell fence with no-check: fence-level bypass
+        if (/\bno-check\b/.test(line)) {
+          bypasses.push({
+            file: relFile,
+            line: i + 1,
+            kind: "fence",
+            rawFence: line,
+          });
+        }
+        inShellFence = true;
+        continue;
+      }
+
+      // Non-shell fence with no-check: fence-level bypass (preserve existing behavior)
+      if (/\bno-check\b/.test(line)) {
         bypasses.push({
           file: relFile,
           line: i + 1,
+          kind: "fence",
           rawFence: line,
         });
       }
+      // Non-shell fences: don't track per-line markers inside them
     }
   }
 
