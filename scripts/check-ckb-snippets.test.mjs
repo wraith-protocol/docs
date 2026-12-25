@@ -1,40 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
-test("check-ckb-snippets: normalizes Rust snippets correctly", () => {
-  // Inline test of normalizeSnippet logic
-  const code = "fn foo() {\n    // comment\n    let x = 1;\n}\n";
-  const normalized = code
-    .split("\n")
-    .map((line) => line.replace(/\/\/.*$/, "").trim())
-    .filter((line) => line.length > 0)
-    .join("\n");
-  assert.equal(normalized, "fn foo() {\nlet x = 1;\n}");
+const repoRoot = process.cwd();
+const fixtureDir = path.join(repoRoot, "scripts", "ckb-fixture");
+const ckbMdx = path.join(repoRoot, "contracts", "ckb.mdx");
+const modules = ["stealth_lock", "blake160", "names_type"];
+
+const normalize = (s) => s.replace(/\r\n/g, "\n");
+
+test("check-ckb-snippets: Cargo.toml pins real ckb-std and blake2b-ref as required dependencies", async () => {
+  const cargoToml = await readFile(path.join(fixtureDir, "Cargo.toml"), "utf8");
+  assert.match(cargoToml, /ckb-std\s*=\s*\{[^}]*version\s*=\s*"=0\.15\.3"/);
+  assert.doesNotMatch(cargoToml, /optional\s*=\s*true/);
+  assert.match(cargoToml, /blake2b-ref\s*=\s*"=0\.3\.1"/);
 });
 
-test("check-ckb-snippets: strips item and mods from fixture source", () => {
-  const source = "#![allow(unused)]\nuse ckb_std::syscalls::load_script;\nmod inner;\npub fn entry() -> i8 {\n    0\n}\n";
-  const stripped = source
-    .split("\n")
-    .filter((line) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("#!") || trimmed.startsWith("#[")) return false;
-      if (trimmed.startsWith("use ") || trimmed.startsWith("mod ")) return false;
-      if (trimmed.length === 0 || trimmed.startsWith("//")) return false;
-      return true;
-    })
-    .join("\n");
-  assert.equal(stripped, "pub fn entry() -> i8 {\n    0\n}");
-});
+test("check-ckb-snippets: contracts/ckb.mdx Rust fences match fixture modules verbatim", async () => {
+  const mdx = normalize(await readFile(ckbMdx, "utf8"));
+  const fenceRe = /^```rust([^\n]*)\n([\s\S]*?)^```/gm;
+  const fences = [...mdx.matchAll(fenceRe)];
 
-test("check-ckb-snippets: SNIPPET_TO_FIXTURE maps all three no-check fences", () => {
-  const mapping = {
-    78: "stealth_lock",
-    111: "blake160",
-    212: "names_type",
-  };
-  assert.equal(mapping[78], "stealth_lock");
-  assert.equal(mapping[111], "blake160");
-  assert.equal(mapping[212], "names_type");
-  assert.equal(Object.keys(mapping).length, 3);
+  assert.equal(fences.length, modules.length);
+  for (let i = 0; i < modules.length; i++) {
+    const attrs = fences[i][1] ?? "";
+    const code = fences[i][2];
+    assert.doesNotMatch(attrs, /\bno-check\b/);
+    const fixtureSource = normalize(
+      await readFile(path.join(fixtureDir, "src", `${modules[i]}.rs`), "utf8"),
+    );
+    assert.equal(code, fixtureSource, `fence ${i} must match ${modules[i]}.rs`);
+  }
 });
