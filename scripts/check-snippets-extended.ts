@@ -160,6 +160,8 @@ async function checkRust(snippets: Snippet[], tmp: string): Promise<CheckResult[
   }
 
   const results: CheckResult[] = [];
+  const ckbFixtureModules = ["stealth_lock", "blake160", "names_type"];
+  let ckbSnippetIndex = 0;
 
   for (const snippet of snippets) {
     // Cargo compiles this page's complete binary with its pinned dependencies.
@@ -167,6 +169,32 @@ async function checkRust(snippets: Snippet[], tmp: string): Promise<CheckResult[
     if (snippet.file === "guides/quickstarts/rust.mdx") {
       const source = await readFile(path.join(repoRoot, "scripts/rust-quickstart/src/main.rs"), "utf8");
       results.push({ snippet, passed: snippet.code === source, message: "Rust quickstart must match src/main.rs" });
+      continue;
+    }
+
+    // Cargo compiles these modules with pinned ckb-std and blake2b-ref deps.
+    // Require an exact match so edits to the reader-visible code cannot drift.
+    if (snippet.file === "contracts/ckb.mdx") {
+      const modName = ckbFixtureModules[ckbSnippetIndex];
+      ckbSnippetIndex += 1;
+      if (!modName) {
+        results.push({
+          snippet,
+          passed: false,
+          message: `Unexpected extra Rust fence in contracts/ckb.mdx (no fixture module at index ${ckbSnippetIndex - 1})`,
+        });
+        continue;
+      }
+      const source = await readFile(
+        path.join(repoRoot, `scripts/ckb-fixture/src/${modName}.rs`),
+        "utf8",
+      );
+      const normalize = (s: string) => s.replace(/\r\n/g, "\n");
+      results.push({
+        snippet,
+        passed: normalize(snippet.code) === normalize(source),
+        message: `CKB snippet must match scripts/ckb-fixture/src/${modName}.rs`,
+      });
       continue;
     }
 

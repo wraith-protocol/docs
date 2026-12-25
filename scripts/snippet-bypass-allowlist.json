@@ -36,33 +36,6 @@
     "expires": "2027-11-20"
   },
   {
-    "file": "contracts/ckb.mdx",
-    "line": 78,
-    "kind": "fence",
-    "category": "pseudocode",
-    "reason": "CKB RISC-V contract entrypoint verification flow logic",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "contracts/ckb.mdx",
-    "line": 111,
-    "kind": "fence",
-    "category": "pseudocode",
-    "reason": "CKB Blake2b hash helper function snippet",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
-    "file": "contracts/ckb.mdx",
-    "line": 212,
-    "kind": "fence",
-    "category": "pseudocode",
-    "reason": "CKB name resolution script entrypoint verification logic",
-    "owner": "@truthixify",
-    "expires": "2027-11-20"
-  },
-  {
     "file": "contracts/solana.mdx",
     "line": 24,
     "kind": "fence",
